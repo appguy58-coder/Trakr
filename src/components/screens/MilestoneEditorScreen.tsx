@@ -99,7 +99,7 @@ export const MilestoneEditorScreen: React.FC<MilestoneEditorScreenProps> = ({
           <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-[#2A2A30]">
             {mp.displayPercent !== null && mp.displayPercent > 0 && (
               <div
-                className={`h-full rounded-full ${isCompleted ? 'bg-[#C6F21A]' : 'bg-[#53C9F0]'}`}
+                className={`progress-fill h-full rounded-full ${isCompleted ? 'bg-[#C6F21A]' : 'bg-[#53C9F0]'}`}
                 style={{ width: `${Math.max(3, Math.min(100, mp.displayPercent))}%` }}
               />
             )}

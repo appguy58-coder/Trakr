@@ -193,7 +193,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     </div>
                     <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#FDE1D5]/80 sm:h-3">
                       <div
-                        className="h-full rounded-full bg-[#111111] transition-all duration-300"
+                        className="progress-fill h-full rounded-full bg-[#111111]"
                         style={{ width: `${Math.max(2, Math.min(100, mainProgress.displayPercent))}%` }}
                       />
                     </div>
@@ -319,7 +319,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                       </div>
                       <div className="h-2 w-full overflow-hidden rounded-full bg-[#3A3A42] sm:h-2.5">
                         <div
-                          className={`h-full rounded-full ${barColor} transition-all duration-300`}
+                          className={`progress-fill h-full rounded-full ${barColor}`}
                           style={{ width: `${Math.max(3, Math.min(100, prog.displayPercent))}%` }}
                         />
                       </div>

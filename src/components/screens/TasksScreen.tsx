@@ -192,7 +192,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
       )}
 
       {/* Milestone-grouped tasks */}
-      <div className="space-y-4">
+      <div key={`tasks-${filter}`} className="motion-fade-up space-y-4">
         {projectMilestones.map((m) => {
           const group = filteredTasks.filter((t) => t.milestone_id === m.id);
           const mp = calculateMilestoneProgress(m, projectTasks);

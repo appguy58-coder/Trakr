@@ -28,7 +28,6 @@ export const WeeklyClock: React.FC<WeeklyClockProps> = ({ completed, target }) =
 
   // Hand angle: 0 at 12 o'clock, full circle at target
   const handAngle = ratio * 360;
-  const handEnd = polarToCartesian(cx, cy, 31, handAngle);
 
   const showContinuous = safeTarget > 12;
   const gapDeg = safeTarget === 1 ? 0 : Math.min(9, 48 / safeTarget);
@@ -59,6 +58,7 @@ export const WeeklyClock: React.FC<WeeklyClockProps> = ({ completed, target }) =
                 fill="none"
                 stroke="#53C9F0"
                 strokeWidth={strokeWidth}
+                style={{ transition: 'stroke 320ms ease' }}
               />
             ) : (
               <path
@@ -67,6 +67,7 @@ export const WeeklyClock: React.FC<WeeklyClockProps> = ({ completed, target }) =
                 stroke="#53C9F0"
                 strokeWidth={strokeWidth}
                 strokeLinecap="butt"
+                style={{ transition: 'stroke 320ms ease' }}
               />
             ))}
         </>
@@ -86,6 +87,7 @@ export const WeeklyClock: React.FC<WeeklyClockProps> = ({ completed, target }) =
                 fill="none"
                 stroke={isFilled ? '#53C9F0' : '#3C444D'}
                 strokeWidth={strokeWidth}
+                style={{ transition: 'stroke 320ms ease' }}
               />
             );
           }
@@ -97,21 +99,30 @@ export const WeeklyClock: React.FC<WeeklyClockProps> = ({ completed, target }) =
               stroke={isFilled ? '#53C9F0' : '#3C444D'}
               strokeWidth={strokeWidth}
               strokeLinecap="butt"
+              style={{ transition: 'stroke 320ms ease' }}
             />
           );
         })
       )}
 
       {/* Clock hand matching Home mockup */}
-      <line
-        x1={cx}
-        y1={cy}
-        x2={handEnd.x}
-        y2={handEnd.y}
-        stroke="#F2F1EE"
-        strokeWidth={4.5}
-        strokeLinecap="round"
-      />
+      <g
+        style={{
+          transform: `rotate(${handAngle}deg)`,
+          transformOrigin: `${cx}px ${cy}px`,
+          transition: 'transform 520ms cubic-bezier(0.22, 1.12, 0.36, 1)',
+        }}
+      >
+        <line
+          x1={cx}
+          y1={cy}
+          x2={cx}
+          y2={cy - 31}
+          stroke="#F2F1EE"
+          strokeWidth={4.5}
+          strokeLinecap="round"
+        />
+      </g>
       <circle cx={cx} cy={cy} r={5.5} fill="#F2F1EE" />
     </svg>
   );

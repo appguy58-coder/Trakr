@@ -241,7 +241,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
       )}
 
       {filtered.length === 0 ? (
-        <div className="rounded-[28px] bg-[#1D1D21] p-8 text-center">
+        <div key={`empty-${filter}-${String(showProcessed)}`} className="motion-fade-up rounded-[28px] bg-[#1D1D21] p-8 text-center">
           <p className="font-display text-lg text-[#F2F1EE]">
             {showProcessed ? 'Nothing converted yet' : 'Your Inbox is clear'}
           </p>
@@ -261,7 +261,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
           )}
         </div>
       ) : (
-        <div className="space-y-3.5">
+        <div key={`list-${filter}-${String(showProcessed)}`} className="motion-fade-up space-y-3.5">
           {filtered.map((item) => {
             const isOverdue =
               item.type === InboxItemType.Reminder &&

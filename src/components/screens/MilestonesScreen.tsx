@@ -122,7 +122,7 @@ export const MilestonesScreen: React.FC<MilestonesScreenProps> = ({
                   <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-[#2A2A30]">
                     {fillWidth > 0 && (
                       <div
-                        className={`h-full rounded-full ${barColor} transition-all duration-300`}
+                        className={`progress-fill h-full rounded-full ${barColor}`}
                         style={{ width: `${Math.max(3, Math.min(100, fillWidth))}%` }}
                       />
                     )}

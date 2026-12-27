@@ -176,7 +176,7 @@ export const QuickCaptureScreen: React.FC<QuickCaptureScreenProps> = ({
 
         {/* Reminder date/time card */}
         {type === InboxItemType.Reminder && (
-          <section className="space-y-3 rounded-[28px] bg-[#1D1D21] p-5">
+          <section className="motion-fade-up space-y-3 rounded-[28px] bg-[#1D1D21] p-5">
             <div>
               <h2 className="font-display text-lg text-[#F2F1EE]">Remind me</h2>
               <label

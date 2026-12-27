@@ -118,7 +118,7 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
       </header>
 
       {showSearch && (
-        <div className="mb-4 flex flex-col gap-3 sm:flex-row">
+        <div className="motion-fade-up mb-4 flex flex-col gap-3 sm:flex-row">
           <input
             type="search"
             value={query}
@@ -168,7 +168,7 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
 
       {/* Project list */}
       {filtered.length === 0 ? (
-        <div className="rounded-[28px] bg-[#1D1D21] p-8 text-center">
+        <div key={`empty-${statusFilter}`} className="motion-fade-up rounded-[28px] bg-[#1D1D21] p-8 text-center">
           <p className="font-display text-lg text-[#F2F1EE]">
             No {formatStatus(statusFilter).toLowerCase()} projects
           </p>
@@ -181,7 +181,7 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+        <div key={`list-${statusFilter}-${sortBy}`} className="motion-fade-up grid grid-cols-1 gap-3.5 md:grid-cols-2">
           {filtered.map((project) => {
             const prog = calculateProjectProgress(project, milestones, tasks);
             const isMain = project.attention_role === AttentionRole.Main;
@@ -245,7 +245,7 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
                       }`}
                     >
                       <div
-                        className={`h-full rounded-full ${barColor} transition-all duration-300`}
+                        className={`progress-fill h-full rounded-full ${barColor}`}
                         style={{ width: `${Math.max(3, Math.min(100, prog.displayPercent))}%` }}
                       />
                     </div>

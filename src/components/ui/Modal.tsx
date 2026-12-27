@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 interface ModalProps {
@@ -16,6 +17,24 @@ export const Modal: React.FC<ModalProps> = ({
   children,
   maxWidthClass = 'max-w-lg',
 }) => {
+  const [rendered, setRendered] = useState(open);
+  const [closing, setClosing] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setRendered(true);
+      setClosing(false);
+      return;
+    }
+    if (!rendered) return;
+    setClosing(true);
+    const id = window.setTimeout(() => {
+      setRendered(false);
+      setClosing(false);
+    }, 190);
+    return () => window.clearTimeout(id);
+  }, [open, rendered]);
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -25,11 +44,13 @@ export const Modal: React.FC<ModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!rendered || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+      className={`fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-xs sm:items-center sm:p-4 ${
+        closing ? 'modal-backdrop-out pointer-events-none' : 'modal-backdrop-in'
+      }`}
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -38,7 +59,9 @@ export const Modal: React.FC<ModalProps> = ({
       }}
     >
       <div
-        className={`w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto rounded-t-[28px] bg-[#1D1D21] p-6 text-[#F2F1EE] shadow-2xl sm:rounded-[28px]`}
+        className={`w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto rounded-t-[28px] bg-[#1D1D21] p-6 text-[#F2F1EE] shadow-2xl sm:rounded-[28px] ${
+          closing ? 'modal-panel-out' : 'modal-panel-in'
+        }`}
       >
         <div className="mb-5 flex items-center justify-between gap-4">
           <h2 className="font-display text-xl tracking-tight text-[#F2F1EE]">{title}</h2>
@@ -53,6 +76,7 @@ export const Modal: React.FC<ModalProps> = ({
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

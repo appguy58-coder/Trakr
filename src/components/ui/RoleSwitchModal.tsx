@@ -36,8 +36,12 @@ export const RoleSwitchModal: React.FC<RoleSwitchModalProps> = ({
   const [displaceId, setDisplaceId] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
 
-  const target = request?.targetProject;
-  const desiredRole = request?.desiredRole;
+  const lastRequestRef = React.useRef<RoleSwitchRequest | null>(null);
+  if (request) lastRequestRef.current = request;
+  const activeReq = request ?? lastRequestRef.current;
+
+  const target = activeReq?.targetProject;
+  const desiredRole = activeReq?.desiredRole;
 
   const currentMain = target
     ? allProjects.find((p) => p.attention_role === AttentionRole.Main && p.id !== target.id) ?? null
@@ -58,7 +62,7 @@ export const RoleSwitchModal: React.FC<RoleSwitchModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request?.targetProject.id, request?.desiredRole]);
 
-  if (!request || !target || !desiredRole) return null;
+  if (!activeReq || !target || !desiredRole) return null;
 
   const isPlanned = target.status === ProjectStatus.Planned;
   const isBlockedStatus =

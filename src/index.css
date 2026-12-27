@@ -135,6 +135,390 @@ body {
   }
 }
 
+/* Smoked liquid glass mobile floating pill navigation */
+.nav-glass-pill {
+  background: linear-gradient(
+    180deg,
+    rgba(46, 46, 56, 0.46) 0%,
+    rgba(20, 20, 26, 0.58) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(28px) saturate(200%);
+  -webkit-backdrop-filter: blur(28px) saturate(200%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 0 22px rgba(83, 201, 240, 0.07),
+    0 16px 38px rgba(0, 0, 0, 0.62),
+    0 2px 10px rgba(0, 0, 0, 0.36);
+}
+
+.nav-glass-sheen {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.03) 36%,
+    rgba(255, 255, 255, 0) 60%,
+    rgba(198, 242, 26, 0.06) 100%
+  );
+}
+
+.nav-glass-channel {
+  background: rgba(12, 12, 16, 0.28);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.38),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.nav-drop-track {
+  transition:
+    transform 420ms cubic-bezier(0.24, 1.08, 0.36, 1),
+    opacity 200ms ease;
+  will-change: transform, opacity;
+}
+
+.nav-water-drop {
+  position: relative;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(232, 237, 244, 0.88) 72%,
+    rgba(218, 234, 244, 0.9) 100%
+  );
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.98),
+    inset 0 -3px 7px rgba(17, 24, 32, 0.18),
+    0 5px 14px rgba(0, 0, 0, 0.32),
+    0 0 14px rgba(242, 241, 238, 0.18);
+  transform-origin: center;
+  will-change: transform;
+}
+
+.nav-drop-glint {
+  background: radial-gradient(
+    ellipse 70% 42% at 50% 18%,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(255, 255, 255, 0) 100%
+  );
+}
+
+.nav-drop-morph-right {
+  animation: nav-drop-stretch-right 440ms cubic-bezier(0.25, 1.18, 0.38, 1);
+}
+
+.nav-drop-morph-left {
+  animation: nav-drop-stretch-left 440ms cubic-bezier(0.25, 1.18, 0.38, 1);
+}
+
+@keyframes nav-drop-stretch-right {
+  0% {
+    transform: scaleX(1) scaleY(1) skewX(0deg);
+    border-radius: 9999px;
+  }
+  28% {
+    transform: scaleX(1.14) scaleY(0.84) skewX(-5deg);
+    border-radius: 42% 58% 58% 42% / 52% 48% 52% 48%;
+  }
+  60% {
+    transform: scaleX(0.94) scaleY(1.06) skewX(2.5deg);
+    border-radius: 54% 46% 46% 54% / 48% 52% 48% 52%;
+  }
+  82% {
+    transform: scaleX(1.02) scaleY(0.98) skewX(-0.5deg);
+  }
+  100% {
+    transform: scaleX(1) scaleY(1) skewX(0deg);
+    border-radius: 9999px;
+  }
+}
+
+@keyframes nav-drop-stretch-left {
+  0% {
+    transform: scaleX(1) scaleY(1) skewX(0deg);
+    border-radius: 9999px;
+  }
+  28% {
+    transform: scaleX(1.14) scaleY(0.84) skewX(5deg);
+    border-radius: 58% 42% 42% 58% / 48% 52% 48% 52%;
+  }
+  60% {
+    transform: scaleX(0.94) scaleY(1.06) skewX(-2.5deg);
+    border-radius: 46% 54% 54% 46% / 52% 48% 52% 48%;
+  }
+  82% {
+    transform: scaleX(1.02) scaleY(0.98) skewX(0.5deg);
+  }
+  100% {
+    transform: scaleX(1) scaleY(1) skewX(0deg);
+    border-radius: 9999px;
+  }
+}
+
+.nav-drop-ripple {
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  animation: nav-drop-ripple-out 480ms ease-out forwards;
+}
+
+@keyframes nav-drop-ripple-out {
+  0% {
+    transform: scale(0.94);
+    opacity: 0.72;
+  }
+  100% {
+    transform: scale(1.1, 1.18);
+    opacity: 0;
+  }
+}
+
+.nav-glass-orb {
+  background: linear-gradient(155deg, #ff8a3d 0%, #fb622b 42%, #fa4a21 100%);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.48),
+    inset 0 -2px 5px rgba(120, 24, 0, 0.28),
+    0 6px 18px rgba(250, 74, 33, 0.46);
+}
+
+/* Global tactile tap & control smoothing across every button and interactive control */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+a[href] {
+  -webkit-tap-highlight-color: transparent;
+  transition-property: transform, scale, background-color, border-color, color, box-shadow, opacity, filter;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+button:not(:disabled):active,
+[role="button"]:not([aria-disabled="true"]):active,
+a[href]:active {
+  transition-duration: 90ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@layer base {
+  button:not(:disabled):active,
+  [role="button"]:not([aria-disabled="true"]):active,
+  a[href]:active {
+    scale: 0.975;
+  }
+
+  input,
+  textarea,
+  select {
+    transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+  }
+}
+
+/* Smooth directional screen transitions */
+.screen-stage {
+  /* Intentionally omit persistent will-change: transform so fixed descendants stay viewport-pinned */
+}
+
+.screen-enter-tab {
+  animation: screen-tab-in 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.screen-enter-push {
+  animation: screen-push-in 300ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.screen-enter-pop {
+  animation: screen-pop-in 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.screen-enter-sheet {
+  animation: screen-sheet-in 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.screen-enter-replace {
+  animation: screen-tab-in 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes screen-tab-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes screen-push-in {
+  from {
+    opacity: 0;
+    transform: translate3d(20px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes screen-pop-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-16px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes screen-sheet-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* Smooth in-screen content, filter switch, and banner reveals */
+.motion-fade-up {
+  animation: motion-fade-up-in 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes motion-fade-up-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Smooth modal enter/exit animations */
+.modal-backdrop-in {
+  animation: modal-fade-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.modal-backdrop-out {
+  animation: modal-fade-out 180ms ease-in both;
+}
+
+@keyframes modal-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modal-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.modal-panel-in {
+  animation: modal-sheet-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.modal-panel-out {
+  animation: modal-sheet-out 190ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@keyframes modal-sheet-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 28px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes modal-sheet-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0) scale(0.985);
+  }
+}
+
+@media (min-width: 640px) {
+  .modal-panel-in {
+    animation: modal-dialog-in 250ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .modal-panel-out {
+    animation: modal-dialog-out 170ms ease-in both;
+  }
+
+  @keyframes modal-dialog-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 10px, 0) scale(0.955);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+  }
+
+  @keyframes modal-dialog-out {
+    from {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: translate3d(0, 8px, 0) scale(0.965);
+    }
+  }
+}
+
+/* Toast enter/exit motion */
+.toast-in {
+  animation: toast-pop-in 260ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
+}
+
+.toast-out {
+  animation: toast-pop-out 180ms ease-in both;
+}
+
+@keyframes toast-pop-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes toast-pop-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.95);
+  }
+}
+
+/* Smooth progress bar easing */
+.progress-fill {
+  transition: width 520ms cubic-bezier(0.22, 1, 0.36, 1), background-color 280ms ease;
+}
+
 /* Accessible focus ring */
 :focus-visible {
   outline: 2px solid var(--cyan);

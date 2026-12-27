@@ -202,7 +202,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                 </div>
                 <div className="mt-3 h-3 w-full overflow-hidden rounded-full bg-[#FDE1D5]/80">
                   <div
-                    className="h-full rounded-full bg-[#111111] transition-all duration-300"
+                    className="progress-fill h-full rounded-full bg-[#111111]"
                     style={{ width: `${Math.max(2, Math.min(100, progress.displayPercent))}%` }}
                   />
                 </div>
@@ -227,7 +227,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
             </button>
 
             {showBreakdown && progress.contributors.length > 0 && (
-              <div className="mt-3 space-y-1.5 rounded-[18px] bg-[#111111]/12 p-3.5 text-xs font-medium text-[#111111]">
+              <div className="motion-fade-up mt-3 space-y-1.5 rounded-[18px] bg-[#111111]/12 p-3.5 text-xs font-medium text-[#111111]">
                 {progress.contributors.map((c) => (
                   <div key={c.id} className="flex items-center justify-between gap-3">
                     <span className="truncate">
@@ -246,7 +246,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
         {readyMilestones.map(({ milestone }) => (
           <section
             key={milestone.id}
-            className="flex flex-col gap-3 rounded-[24px] bg-[#1D1D21] p-5 sm:flex-row sm:items-center sm:justify-between"
+            className="motion-fade-up flex flex-col gap-3 rounded-[24px] bg-[#1D1D21] p-5 sm:flex-row sm:items-center sm:justify-between"
           >
             <div>
               <p className="text-xs font-semibold text-[#C6F21A]">All eligible tasks done</p>

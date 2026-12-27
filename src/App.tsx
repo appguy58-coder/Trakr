@@ -74,6 +74,7 @@ import { InboxScreen } from './components/screens/InboxScreen';
 import { SettingsScreen } from './components/screens/SettingsScreen';
 import { RoleSwitchModal, type RoleSwitchRequest } from './components/ui/RoleSwitchModal';
 import { CompleteProjectModal } from './components/ui/CompleteProjectModal';
+import { MobileNavPill } from './components/ui/MobileNavPill';
 
 type Route =
   | { name: 'welcome' }
@@ -98,41 +99,78 @@ export default function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<{ message: string; pending: TrakrSnapshot } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [toastClosing, setToastClosing] = useState(false);
   const [routeStack, setRouteStack] = useState<Route[]>([{ name: 'home' }]);
+  const [routeTransition, setRouteTransition] = useState<
+    'tab' | 'push' | 'pop' | 'sheet' | 'replace'
+  >('tab');
 
   const [roleSwitchRequest, setRoleSwitchRequest] = useState<RoleSwitchRequest | null>(null);
   const [completeProjectId, setCompleteProjectId] = useState<string | null>(null);
+  const lastCompleteProjectIdRef = useRef<string | null>(null);
+  if (completeProjectId) lastCompleteProjectIdRef.current = completeProjectId;
   const [highlightedReminderId, setHighlightedReminderId] = useState<string | null>(null);
 
   const isOnline = useOnlineStatus();
   const { isInstallable, isInstalled, install } = usePWAInstall();
   const notifiedIdsRef = useRef<Set<string>>(new Set());
   const toastTimerRef = useRef<number | null>(null);
+  const toastCloseTimerRef = useRef<number | null>(null);
 
   const route = routeStack[routeStack.length - 1] ?? { name: 'home' };
 
+  const routeKey = useMemo(() => {
+    switch (route.name) {
+      case 'project_details':
+      case 'edit_project':
+      case 'milestones':
+      case 'create_milestone':
+      case 'tasks':
+      case 'create_task':
+        return `${route.name}:${route.projectId}`;
+      case 'edit_milestone':
+        return `${route.name}:${route.projectId}:${route.milestoneId}`;
+      case 'edit_task':
+        return `${route.name}:${route.projectId}:${route.taskId}`;
+      default:
+        return route.name;
+    }
+  }, [route]);
+
   const showToast = useCallback((msg: string) => {
-    setToast(msg);
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
+    if (toastCloseTimerRef.current !== null) window.clearTimeout(toastCloseTimerRef.current);
+    setToastClosing(false);
+    setToast(msg);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastClosing(true);
+      toastCloseTimerRef.current = window.setTimeout(() => {
+        setToast(null);
+        setToastClosing(false);
+      }, 190);
+    }, 2400);
   }, []);
 
   const navigate = useCallback((next: Route) => {
+    setRouteTransition(next.name === 'capture' ? 'sheet' : 'push');
     setRouteStack((prev) => [...prev, next]);
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, []);
 
   const replaceTop = useCallback((next: Route) => {
+    setRouteTransition('replace');
     setRouteStack((prev) => [...prev.slice(0, -1), next]);
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, []);
 
   const setRootRoute = useCallback((next: Route) => {
+    setRouteTransition('tab');
     setRouteStack([next]);
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, []);
 
   const goBack = useCallback(() => {
+    setRouteTransition('pop');
     setRouteStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : [{ name: 'home' }]));
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, []);
@@ -331,10 +369,12 @@ export default function App() {
 
   if (route.name === 'welcome') {
     return (
-      <WelcomeScreen
-        onCreateFirst={() => void markOnboardingSeen({ name: 'create_project' })}
-        onSkip={() => void markOnboardingSeen({ name: 'home' })}
-      />
+      <div className="screen-stage screen-enter-tab">
+        <WelcomeScreen
+          onCreateFirst={() => void markOnboardingSeen({ name: 'create_project' })}
+          onSkip={() => void markOnboardingSeen({ name: 'home' })}
+        />
+      </div>
     );
   }
 
@@ -452,12 +492,12 @@ export default function App() {
       </aside>
 
       {/* Main Content Area */}
-      <main className="min-w-0 flex-1">
+      <main className="min-w-0 flex-1 overflow-x-clip">
         {/* Honest persistent save-error banner with retry */}
         {saveError && (
           <div
             role="alert"
-            className="mx-auto mt-3 flex max-w-2xl items-center justify-between gap-3 rounded-[18px] bg-[#CE7772]/20 px-4 py-3 text-sm text-[#F2F1EE] lg:max-w-4xl"
+            className="motion-fade-up mx-auto mt-3 flex max-w-2xl items-center justify-between gap-3 rounded-[18px] bg-[#CE7772]/20 px-4 py-3 text-sm text-[#F2F1EE] lg:max-w-4xl"
           >
             <span>Not saved yet: {saveError.message}</span>
             <button
@@ -472,13 +512,17 @@ export default function App() {
 
         {/* Subtle offline banner when offline */}
         {!isOnline && (
-          <div className="mx-auto mt-2 max-w-2xl px-4 lg:max-w-4xl">
+          <div className="motion-fade-up mx-auto mt-2 max-w-2xl px-4 lg:max-w-4xl">
             <p className="rounded-[14px] bg-[#1D1D21] px-4 py-2 text-xs font-medium text-[#D5A76C]">
               Offline — all Trakr features continue saving locally.
             </p>
           </div>
         )}
 
+        <div
+          key={routeKey}
+          className={`screen-stage screen-enter-${routeTransition}`}
+        >
         {route.name === 'home' && (
           <HomeScreen
             projects={snapshot.projects}
@@ -824,47 +868,17 @@ export default function App() {
             onRestoreBackup={handleRestoreBackup}
           />
         )}
+        </div>
       </main>
 
-      {/* Mobile Bottom Navigation (MVP 1: Home, Projects, and orange Quick Capture +) */}
+      {/* Mobile Floating Liquid-Glass Pill Navigation */}
       {showPrimaryNav && (
-        <nav
-          aria-label="Mobile navigation"
-          className="pb-safe fixed bottom-0 left-0 right-0 z-30 flex items-center justify-between gap-3 bg-[#121214]/92 px-5 pt-2.5 backdrop-blur-md lg:hidden"
-        >
-          <button
-            type="button"
-            onClick={() => setRootRoute({ name: 'home' })}
-            className={`min-h-[50px] min-w-[104px] rounded-full px-6 text-sm font-semibold transition-colors ${
-              route.name === 'home'
-                ? 'bg-[#F2F1EE] text-[#111111]'
-                : 'bg-[#242429] text-[#F2F1EE]'
-            }`}
-          >
-            Home
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setRootRoute({ name: 'projects' })}
-            className={`min-h-[50px] min-w-[104px] rounded-full px-6 text-sm font-semibold transition-colors ${
-              route.name === 'projects'
-                ? 'bg-[#F2F1EE] text-[#111111]'
-                : 'bg-[#242429] text-[#F2F1EE]'
-            }`}
-          >
-            Projects
-          </button>
-
-          <button
-            type="button"
-            onClick={() => navigate({ name: 'capture' })}
-            aria-label="Quick capture"
-            className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-[#FA4A21] text-[#111111] shadow-lg transition-transform active:scale-95"
-          >
-            <Plus className="h-7 w-7 stroke-[2.5]" />
-          </button>
-        </nav>
+        <MobileNavPill
+          activeRoute={route.name as 'home' | 'projects' | 'inbox'}
+          onGoHome={() => setRootRoute({ name: 'home' })}
+          onGoProjects={() => setRootRoute({ name: 'projects' })}
+          onOpenCapture={() => navigate({ name: 'capture' })}
+        />
       )}
 
       {/* Brief non-blocking confirmation toast (shown ONLY after durable IDB save) */}
@@ -872,7 +886,9 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="pointer-events-none fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[#F2F1EE] px-5 py-2.5 text-xs font-bold text-[#111111] shadow-xl lg:bottom-7 lg:left-auto lg:right-8 lg:translate-x-0"
+          className={`pointer-events-none fixed bottom-24 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full bg-[#F2F1EE] px-5 py-2.5 text-center text-xs font-bold leading-snug text-[#111111] shadow-xl lg:bottom-7 lg:left-auto lg:right-8 lg:translate-x-0 ${
+            toastClosing ? 'toast-out' : 'toast-in'
+          }`}
         >
           {toast}
         </div>
@@ -897,13 +913,14 @@ export default function App() {
         }}
       />
 
-      {/* Explicit Complete Project Workflow Modal */}
-      {completeProjectId && (() => {
-        const proj = snapshot.projects.find((p) => p.id === completeProjectId);
+      {/* Explicit Complete Project Workflow Modal (stays mounted during exit animation) */}
+      {(() => {
+        const activeId = completeProjectId ?? lastCompleteProjectIdRef.current;
+        const proj = activeId ? snapshot.projects.find((p) => p.id === activeId) : null;
         if (!proj) return null;
         return (
           <CompleteProjectModal
-            open={true}
+            open={Boolean(completeProjectId)}
             project={proj}
             allProjects={snapshot.projects}
             tasks={snapshot.tasks}
