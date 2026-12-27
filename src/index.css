@@ -1,0 +1,161 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #121214;
+  --color-card: #1d1d21;
+  --color-control: #2a2a30;
+  --color-border-field: #6a6a74;
+  --color-ink: #f2f1ee;
+  --color-ink-muted: #9a9aa2;
+  --color-accent: #fa4a21;
+  --color-accent-warm: #ff8a3d;
+  --color-on-accent: #111111;
+  --color-cyan: #53c9f0;
+  --color-violet: #8b6bff;
+  --color-lime: #c6f21a;
+  --color-warning: #d5a76c;
+  --color-error: #ce7772;
+
+  --font-display: "Archivo Black", "Arial Black", sans-serif;
+  --font-sans: "Archivo", system-ui, -apple-system, sans-serif;
+
+  --radius-home: 36px;
+  --radius-card: 28px;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #121214;
+  --card: #1d1d21;
+  --control: #2a2a30;
+  --field-border: #6a6a74;
+  --ink: #f2f1ee;
+  --ink-muted: #9a9aa2;
+  --accent: #fa4a21;
+  --accent-warm: #ff8a3d;
+  --on-accent: #111111;
+  --cyan: #53c9f0;
+  --violet: #8b6bff;
+  --lime: #c6f21a;
+  --warning: #d5a76c;
+  --error: #ce7772;
+}
+
+html,
+body {
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: "Archivo", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+.font-display {
+  font-family: "Archivo Black", "Arial Black", sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Home-only expressive surfaces (matching 02 Section 12 & Home mockup) */
+.home-glow-cyan {
+  background:
+    radial-gradient(ellipse 78% 72% at 50% 44%, rgba(18, 18, 20, 0.9) 34%, rgba(83, 201, 240, 0.22) 78%, rgba(83, 201, 240, 0.34) 100%),
+    #121214;
+  box-shadow: inset 0 0 42px rgba(83, 201, 240, 0.2);
+}
+
+.home-glow-lime {
+  background:
+    radial-gradient(ellipse 78% 72% at 50% 44%, rgba(18, 18, 20, 0.9) 34%, rgba(198, 242, 26, 0.2) 78%, rgba(198, 242, 26, 0.32) 100%),
+    #121214;
+  box-shadow: inset 0 0 42px rgba(198, 242, 26, 0.2);
+}
+
+.home-glow-violet {
+  background:
+    radial-gradient(ellipse 80% 74% at 50% 48%, rgba(18, 18, 20, 0.86) 30%, rgba(139, 107, 255, 0.32) 76%, rgba(139, 107, 255, 0.54) 100%),
+    #121214;
+  box-shadow: inset 0 0 48px rgba(139, 107, 255, 0.3);
+}
+
+.home-glow-lime-strong {
+  background:
+    radial-gradient(ellipse 80% 74% at 50% 48%, rgba(18, 18, 20, 0.86) 30%, rgba(198, 242, 26, 0.28) 76%, rgba(198, 242, 26, 0.48) 100%),
+    #121214;
+  box-shadow: inset 0 0 48px rgba(198, 242, 26, 0.26);
+}
+
+.home-main-gradient {
+  background: linear-gradient(155deg, var(--accent-warm) 0%, #fb622b 45%, var(--accent) 100%);
+}
+
+/* Safe area padding for standalone PWA on iOS/Android */
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Balance wide desktop Home glows so edges stay luminous without a stark dark oval */
+@media (min-width: 1024px) {
+  .home-glow-cyan {
+    background:
+      radial-gradient(ellipse 92% 96% at 50% 48%, rgba(18, 18, 20, 0.72) 12%, rgba(83, 201, 240, 0.16) 66%, rgba(83, 201, 240, 0.34) 100%),
+      #121214;
+    box-shadow: inset 0 0 56px rgba(83, 201, 240, 0.18);
+  }
+
+  .home-glow-lime {
+    background:
+      radial-gradient(ellipse 92% 96% at 50% 48%, rgba(18, 18, 20, 0.72) 12%, rgba(198, 242, 26, 0.14) 66%, rgba(198, 242, 26, 0.3) 100%),
+      #121214;
+    box-shadow: inset 0 0 56px rgba(198, 242, 26, 0.18);
+  }
+
+  .home-glow-violet {
+    background:
+      radial-gradient(ellipse 96% 96% at 50% 50%, rgba(18, 18, 20, 0.68) 8%, rgba(139, 107, 255, 0.24) 64%, rgba(139, 107, 255, 0.52) 100%),
+      #121214;
+    box-shadow: inset 0 0 60px rgba(139, 107, 255, 0.26);
+  }
+
+  .home-glow-lime-strong {
+    background:
+      radial-gradient(ellipse 96% 96% at 50% 50%, rgba(18, 18, 20, 0.68) 8%, rgba(198, 242, 26, 0.22) 64%, rgba(198, 242, 26, 0.46) 100%),
+      #121214;
+    box-shadow: inset 0 0 60px rgba(198, 242, 26, 0.24);
+  }
+}
+
+/* Accessible focus ring */
+:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+/* Respect reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Better dark date/time picker styling */
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  opacity: 0.9;
+  cursor: pointer;
+}

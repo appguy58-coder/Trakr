@@ -1,0 +1,263 @@
+import React, { useState } from 'react';
+import {
+  type Milestone,
+  MilestoneStatus,
+  type Task,
+} from '../../domain/types';
+import { calculateMilestoneProgress } from '../../domain/progress';
+import { formatMilestoneStatus } from '../../utils/format';
+
+interface MilestoneEditorScreenProps {
+  mode: 'create' | 'edit';
+  milestone?: Milestone | null;
+  orderIndex: number;
+  totalCount: number;
+  tasks: Task[];
+  onCancel: () => void;
+  onSave: (data: {
+    name: string;
+    description: string | null;
+    completion_criteria: string | null;
+    target_date: string | null;
+  }) => Promise<void>;
+  onReorder?: (direction: 'up' | 'down') => Promise<void>;
+  onComplete?: () => Promise<void>;
+  onReopen?: () => Promise<void>;
+  onDelete?: () => Promise<void>;
+}
+
+export const MilestoneEditorScreen: React.FC<MilestoneEditorScreenProps> = ({
+  mode,
+  milestone,
+  orderIndex,
+  totalCount,
+  tasks,
+  onCancel,
+  onSave,
+  onReorder,
+  onComplete,
+  onReopen,
+  onDelete,
+}) => {
+  const [name, setName] = useState(milestone?.name ?? '');
+  const [description, setDescription] = useState(milestone?.description ?? '');
+  const [criteria, setCriteria] = useState(milestone?.completion_criteria ?? '');
+  const [targetDate, setTargetDate] = useState(milestone?.target_date ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const mp = milestone ? calculateMilestoneProgress(milestone, tasks) : null;
+  const isCompleted = milestone?.status === MilestoneStatus.Completed;
+  const canComplete = Boolean(milestone && !isCompleted && mp && mp.openCount === 0);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) {
+      setError('Milestone name is required.');
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    try {
+      await onSave({
+        name: name.trim(),
+        description: description.trim() || null,
+        completion_criteria: criteria.trim() || null,
+        target_date: targetDate || null,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save milestone.');
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-2xl px-4 pb-16 pt-5 sm:px-6 lg:max-w-3xl lg:px-8 lg:pt-8">
+      <header className="mb-6 flex items-center justify-between gap-4">
+        <h1 className="font-display text-3xl tracking-tight text-[#F2F1EE]">
+          {mode === 'create' ? 'New milestone' : 'Edit milestone'}
+        </h1>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E]"
+        >
+          Cancel
+        </button>
+      </header>
+
+      {mode === 'edit' && milestone && mp && (
+        <section className="mb-6 rounded-[28px] bg-[#1D1D21] p-5 sm:p-6">
+          <div className="flex items-center justify-between gap-4">
+            <span className="font-display text-lg text-[#F2F1EE]">
+              {formatMilestoneStatus(milestone.status)}
+            </span>
+            <span className="font-display text-2xl text-[#F2F1EE] tabular-nums">
+              {mp.label}
+            </span>
+          </div>
+          <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-[#2A2A30]">
+            {mp.displayPercent !== null && mp.displayPercent > 0 && (
+              <div
+                className={`h-full rounded-full ${isCompleted ? 'bg-[#C6F21A]' : 'bg-[#53C9F0]'}`}
+                style={{ width: `${Math.max(3, Math.min(100, mp.displayPercent))}%` }}
+              />
+            )}
+          </div>
+          <p className="mt-3 text-sm text-[#9A9AA2]">
+            {isCompleted
+              ? 'This milestone is marked Completed. Adding or reopening an open task returns it to In progress.'
+              : mp.openCount > 0
+                ? 'Finish, cancel, or move open tasks to mark it completed.'
+                : mp.eligibleCount > 0
+                  ? 'All eligible tasks are done. Ready to complete!'
+                  : 'No tasks yet. You can mark it completed explicitly when ready.'}
+          </p>
+
+          <div className="mt-4 flex flex-wrap gap-2.5">
+            {!isCompleted && onComplete && (
+              <button
+                type="button"
+                disabled={!canComplete}
+                onClick={async () => {
+                  try {
+                    await onComplete();
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : 'Cannot complete milestone.');
+                  }
+                }}
+                className="min-h-[44px] rounded-full bg-[#C6F21A] px-5 text-sm font-bold text-[#111111] transition-colors disabled:cursor-not-allowed disabled:bg-[#2A2A30] disabled:text-[#9A9AA2]"
+              >
+                Mark completed
+              </button>
+            )}
+            {isCompleted && onReopen && (
+              <button
+                type="button"
+                onClick={onReopen}
+                className="min-h-[44px] rounded-full bg-[#F2F1EE] px-5 text-sm font-bold text-[#111111]"
+              >
+                Reopen milestone
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+        {error && (
+          <div
+            role="alert"
+            className="rounded-[20px] border border-[#CE7772]/60 bg-[#CE7772]/15 px-4 py-3 text-sm font-medium text-[#F2F1EE]"
+          >
+            {error}
+          </div>
+        )}
+
+        <div>
+          <label htmlFor="ms-name" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
+            Name
+          </label>
+          <input
+            id="ms-name"
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Content"
+            className="min-h-[52px] w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] px-4 text-base text-[#F2F1EE] placeholder:text-[#9A9AA2]"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="ms-desc" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
+            Description (optional)
+          </label>
+          <input
+            id="ms-desc"
+            type="text"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Add detail"
+            className="min-h-[52px] w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] px-4 text-base text-[#F2F1EE] placeholder:text-[#9A9AA2]"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="ms-criteria" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
+            Completion criteria (optional)
+          </label>
+          <input
+            id="ms-criteria"
+            type="text"
+            value={criteria}
+            onChange={(e) => setCriteria(e.target.value)}
+            placeholder="All pages written"
+            className="min-h-[52px] w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] px-4 text-base text-[#F2F1EE] placeholder:text-[#9A9AA2]"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="ms-date" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
+            Target date (optional)
+          </label>
+          <input
+            id="ms-date"
+            type="date"
+            value={targetDate}
+            onChange={(e) => setTargetDate(e.target.value)}
+            className="min-h-[52px] w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] px-4 text-sm text-[#F2F1EE]"
+          />
+        </div>
+
+        {mode === 'edit' && onReorder && totalCount > 1 && (
+          <div className="flex items-center justify-between gap-4 py-2">
+            <span className="font-display text-base text-[#F2F1EE] tabular-nums">
+              Order: {orderIndex + 1} of {totalCount}
+            </span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={orderIndex <= 0}
+                onClick={() => onReorder('up')}
+                className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] disabled:opacity-35"
+              >
+                Up
+              </button>
+              <button
+                type="button"
+                disabled={orderIndex >= totalCount - 1}
+                onClick={() => onReorder('down')}
+                className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] disabled:opacity-35"
+              >
+                Down
+              </button>
+            </div>
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={submitting}
+          className="min-h-[56px] w-full rounded-full bg-[#FA4A21] px-6 text-base font-bold text-[#111111] transition-opacity hover:opacity-95 disabled:opacity-50"
+        >
+          {submitting ? 'Saving…' : 'Save milestone'}
+        </button>
+
+        {mode === 'edit' && onDelete && (
+          <button
+            type="button"
+            onClick={() => {
+              const ok = window.confirm(
+                `Remove milestone "${milestone?.name}"? Its tasks will stay inside the project.`
+              );
+              if (ok) void onDelete();
+            }}
+            className="min-h-[48px] w-full rounded-full bg-[#2A2A30] px-6 text-sm font-semibold text-[#E08E89] hover:bg-[#36363E]"
+          >
+            Remove milestone
+          </button>
+        )}
+      </form>
+    </div>
+  );
+};

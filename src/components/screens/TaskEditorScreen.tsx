@@ -1,0 +1,364 @@
+import React, { useState } from 'react';
+import {
+  type Milestone,
+  Priority,
+  type Project,
+  ProjectStatus,
+  type Task,
+  TaskStatus,
+} from '../../domain/types';
+import { formatPriority, formatTaskStatus } from '../../utils/format';
+
+interface TaskEditorScreenProps {
+  mode: 'create' | 'edit';
+  initialProjectId: string;
+  initialMilestoneId?: string | null;
+  task?: Task | null;
+  projects: Project[];
+  milestones: Milestone[];
+  isCurrentNextAction: boolean;
+  orderIndex?: number;
+  totalInGroup?: number;
+  onCancel: () => void;
+  onSave: (data: {
+    project_id: string;
+    milestone_id: string | null;
+    title: string;
+    description: string | null;
+    priority: Priority;
+    status: TaskStatus;
+    scheduled_at: string | null;
+    due_at: string | null;
+    notes: string | null;
+    setAsNextAction: boolean;
+  }) => Promise<void>;
+  onReorder?: (direction: 'up' | 'down') => Promise<void>;
+  onDelete?: () => Promise<void>;
+}
+
+const TASK_STATUSES = [
+  TaskStatus.Todo,
+  TaskStatus.InProgress,
+  TaskStatus.Completed,
+  TaskStatus.Cancelled,
+];
+const PRIORITIES = [Priority.Critical, Priority.High, Priority.Medium, Priority.Low];
+
+export const TaskEditorScreen: React.FC<TaskEditorScreenProps> = ({
+  mode,
+  initialProjectId,
+  initialMilestoneId = null,
+  task,
+  projects,
+  milestones,
+  isCurrentNextAction,
+  orderIndex = 0,
+  totalInGroup = 0,
+  onCancel,
+  onSave,
+  onReorder,
+  onDelete,
+}) => {
+  const [title, setTitle] = useState(task?.title ?? '');
+  const [description, setDescription] = useState(task?.description ?? '');
+  const [projectId, setProjectId] = useState(task?.project_id ?? initialProjectId);
+  const [milestoneId, setMilestoneId] = useState(task?.milestone_id ?? initialMilestoneId ?? '');
+  const [status, setStatus] = useState<TaskStatus>(task?.status ?? TaskStatus.Todo);
+  const [priority, setPriority] = useState<Priority>(task?.priority ?? Priority.Medium);
+  const [scheduledAt, setScheduledAt] = useState(task?.scheduled_at ?? '');
+  const [dueAt, setDueAt] = useState(task?.due_at ?? '');
+  const [notes, setNotes] = useState(task?.notes ?? '');
+  const [isNextAction, setIsNextAction] = useState(isCurrentNextAction);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const availableProjects = projects.filter(
+    (p) => p.status !== ProjectStatus.Archived || p.id === projectId
+  );
+  const availableMilestones = milestones
+    .filter((m) => m.project_id === projectId && m.deleted_at === null)
+    .sort((a, b) => a.sort_order - b.sort_order || a.created_at - b.created_at);
+
+  const canBeNextAction = status === TaskStatus.Todo || status === TaskStatus.InProgress;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) {
+      setError('Task title is required.');
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    try {
+      await onSave({
+        project_id: projectId,
+        milestone_id: milestoneId || null,
+        title: title.trim(),
+        description: description.trim() || null,
+        priority,
+        status,
+        scheduled_at: scheduledAt || null,
+        due_at: dueAt || null,
+        notes: notes.trim() || null,
+        setAsNextAction: canBeNextAction && isNextAction,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save task.');
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-2xl px-4 pb-16 pt-5 sm:px-6 lg:max-w-3xl lg:px-8 lg:pt-8">
+      <header className="mb-6 flex items-center justify-between gap-4">
+        <h1 className="font-display text-3xl tracking-tight text-[#F2F1EE]">
+          {mode === 'create' ? 'New task' : 'Edit task'}
+        </h1>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E]"
+        >
+          Cancel
+        </button>
+      </header>
+
+      <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+        {error && (
+          <div
+            role="alert"
+            className="rounded-[20px] border border-[#CE7772]/60 bg-[#CE7772]/15 px-4 py-3 text-sm font-medium text-[#F2F1EE]"
+          >
+            {error}
+          </div>
+        )}
+
+        <div>
+          <label htmlFor="task-title" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
+            Title
+          </label>
+          <input
+            id="task-title"
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Write the About page"
+            className="min-h-[52px] w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] px-4 text-base text-[#F2F1EE] placeholder:text-[#9A9AA2]"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="task-desc" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
+            Description (optional)
+          </label>
+          <input
+            id="task-desc"
+            type="text"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Add detail"
+            className="min-h-[52px] w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] px-4 text-base text-[#F2F1EE] placeholder:text-[#9A9AA2]"
+          />
+        </div>
+
+        {mode === 'edit' && availableProjects.length > 1 && (
+          <div>
+            <label htmlFor="task-project" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
+              Project
+            </label>
+            <select
+              id="task-project"
+              value={projectId}
+              onChange={(e) => {
+                setProjectId(e.target.value);
+                setMilestoneId('');
+              }}
+              className="min-h-[52px] w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] px-4 text-sm text-[#F2F1EE]"
+            >
+              {availableProjects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        <div>
+          <label htmlFor="task-milestone" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
+            Milestone (optional)
+          </label>
+          <select
+            id="task-milestone"
+            value={milestoneId}
+            onChange={(e) => setMilestoneId(e.target.value)}
+            className="min-h-[52px] w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] px-4 text-sm text-[#F2F1EE]"
+          >
+            <option value="">No milestone (project-level task)</option>
+            {availableMilestones.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <span className="mb-2 block text-sm font-semibold text-[#F2F1EE]">Status</span>
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+            {TASK_STATUSES.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => {
+                  setStatus(s);
+                  if (s === TaskStatus.Completed || s === TaskStatus.Cancelled) {
+                    setIsNextAction(false);
+                  }
+                }}
+                className={`min-h-[46px] rounded-full px-5 text-sm font-semibold transition-colors ${
+                  status === s
+                    ? 'bg-[#F2F1EE] text-[#111111]'
+                    : 'bg-[#2A2A30] text-[#F2F1EE] hover:bg-[#36363E]'
+                }`}
+              >
+                {formatTaskStatus(s)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <span className="mb-2 block text-sm font-semibold text-[#F2F1EE]">Priority</span>
+          <div className="flex flex-wrap gap-2">
+            {PRIORITIES.map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setPriority(p)}
+                className={`min-h-[46px] flex-1 rounded-full px-4 text-sm font-semibold transition-colors sm:flex-none sm:px-6 ${
+                  priority === p
+                    ? 'bg-[#F2F1EE] text-[#111111]'
+                    : 'bg-[#2A2A30] text-[#F2F1EE] hover:bg-[#36363E]'
+                }`}
+              >
+                {formatPriority(p)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="task-scheduled" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
+              Scheduled (optional)
+            </label>
+            <input
+              id="task-scheduled"
+              type="date"
+              value={scheduledAt}
+              onChange={(e) => setScheduledAt(e.target.value)}
+              className="min-h-[52px] w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] px-4 text-sm text-[#F2F1EE]"
+            />
+          </div>
+          <div>
+            <label htmlFor="task-due" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
+              Due (optional)
+            </label>
+            <input
+              id="task-due"
+              type="date"
+              value={dueAt}
+              onChange={(e) => setDueAt(e.target.value)}
+              className="min-h-[52px] w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] px-4 text-sm text-[#F2F1EE]"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="task-notes" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
+            Notes (optional)
+          </label>
+          <textarea
+            id="task-notes"
+            rows={2}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Anything to remember"
+            className="w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] p-4 text-sm text-[#F2F1EE] placeholder:text-[#9A9AA2]"
+          />
+        </div>
+
+        {/* Next Action toggle card */}
+        <div className="flex items-center justify-between gap-4 rounded-[24px] bg-[#1D1D21] p-5">
+          <div>
+            <p className="font-display text-base text-[#F2F1EE]">Next action</p>
+            <p className="text-xs text-[#9A9AA2]">
+              {canBeNextAction
+                ? 'Show this first on the project'
+                : 'Only open tasks can be designated as next action'}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={!canBeNextAction}
+            onClick={() => setIsNextAction((v) => !v)}
+            aria-pressed={isNextAction}
+            className={`min-h-[44px] min-w-[68px] rounded-full px-5 text-sm font-bold transition-colors disabled:opacity-35 ${
+              isNextAction ? 'bg-[#F2F1EE] text-[#111111]' : 'bg-[#2A2A30] text-[#F2F1EE]'
+            }`}
+          >
+            {isNextAction ? 'On' : 'Off'}
+          </button>
+        </div>
+
+        {mode === 'edit' && onReorder && totalInGroup > 1 && (
+          <div className="flex items-center justify-between gap-4 py-1">
+            <span className="font-display text-base text-[#F2F1EE] tabular-nums">
+              Order: {orderIndex + 1} of {totalInGroup}
+            </span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={orderIndex <= 0}
+                onClick={() => void onReorder('up')}
+                className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E] disabled:opacity-35"
+              >
+                Up
+              </button>
+              <button
+                type="button"
+                disabled={orderIndex >= totalInGroup - 1}
+                onClick={() => void onReorder('down')}
+                className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E] disabled:opacity-35"
+              >
+                Down
+              </button>
+            </div>
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={submitting}
+          className="min-h-[56px] w-full rounded-full bg-[#FA4A21] px-6 text-base font-bold text-[#111111] transition-opacity hover:opacity-95 disabled:opacity-50"
+        >
+          {submitting ? 'Saving…' : 'Save task'}
+        </button>
+
+        {mode === 'edit' && onDelete && (
+          <button
+            type="button"
+            onClick={() => {
+              const ok = window.confirm(`Delete task "${task?.title}"?`);
+              if (ok) void onDelete();
+            }}
+            className="min-h-[48px] w-full rounded-full bg-[#2A2A30] px-6 text-sm font-semibold text-[#E08E89] hover:bg-[#36363E]"
+          >
+            Delete task
+          </button>
+        )}
+      </form>
+    </div>
+  );
+};

@@ -1,0 +1,6 @@
+{
+  "name": "Trakr",
+  "description": "Make room for ambition. Protect attention. An offline-first personal project portfolio PWA with manual Main and Secondary focus slots.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
