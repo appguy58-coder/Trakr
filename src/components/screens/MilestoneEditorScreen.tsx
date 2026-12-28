@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   type Milestone,
   MilestoneStatus,
@@ -6,6 +6,7 @@ import {
 } from '../../domain/types';
 import { calculateMilestoneProgress } from '../../domain/progress';
 import { formatMilestoneStatus } from '../../utils/format';
+import { ConfirmModal } from '../ui/ConfirmModal';
 
 interface MilestoneEditorScreenProps {
   mode: 'create' | 'edit';
@@ -14,16 +15,17 @@ interface MilestoneEditorScreenProps {
   totalCount: number;
   tasks: Task[];
   onCancel: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
   onSave: (data: {
     name: string;
     description: string | null;
     completion_criteria: string | null;
     target_date: string | null;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   onReorder?: (direction: 'up' | 'down') => Promise<void>;
   onComplete?: () => Promise<void>;
   onReopen?: () => Promise<void>;
-  onDelete?: () => Promise<void>;
+  onDelete?: () => Promise<boolean>;
 }
 
 export const MilestoneEditorScreen: React.FC<MilestoneEditorScreenProps> = ({
@@ -33,6 +35,7 @@ export const MilestoneEditorScreen: React.FC<MilestoneEditorScreenProps> = ({
   totalCount,
   tasks,
   onCancel,
+  onDirtyChange,
   onSave,
   onReorder,
   onComplete,
@@ -45,10 +48,33 @@ export const MilestoneEditorScreen: React.FC<MilestoneEditorScreenProps> = ({
   const [targetDate, setTargetDate] = useState(milestone?.target_date ?? '');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   const mp = milestone ? calculateMilestoneProgress(milestone, tasks) : null;
   const isCompleted = milestone?.status === MilestoneStatus.Completed;
   const canComplete = Boolean(milestone && !isCompleted && mp && mp.openCount === 0);
+
+  const isDirty =
+    mode === 'create'
+      ? Boolean(name.trim() || description.trim() || criteria.trim() || targetDate)
+      : name !== (milestone?.name ?? '') ||
+        description !== (milestone?.description ?? '') ||
+        criteria !== (milestone?.completion_criteria ?? '') ||
+        targetDate !== (milestone?.target_date ?? '');
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
+
+  const handleCancelClick = () => {
+    if (isDirty) {
+      setShowDiscardConfirm(true);
+      return;
+    }
+    onCancel();
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,12 +85,18 @@ export const MilestoneEditorScreen: React.FC<MilestoneEditorScreenProps> = ({
     setError(null);
     setSubmitting(true);
     try {
-      await onSave({
+      const ok = await onSave({
         name: name.trim(),
         description: description.trim() || null,
         completion_criteria: criteria.trim() || null,
         target_date: targetDate || null,
       });
+      if (ok) {
+        onDirtyChange?.(false);
+      } else {
+        setError('Could not save locally. Your edits are still here — please retry.');
+        setSubmitting(false);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save milestone.');
       setSubmitting(false);
@@ -79,7 +111,7 @@ export const MilestoneEditorScreen: React.FC<MilestoneEditorScreenProps> = ({
         </h1>
         <button
           type="button"
-          onClick={onCancel}
+          onClick={handleCancelClick}
           className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E]"
         >
           Cancel
@@ -246,18 +278,44 @@ export const MilestoneEditorScreen: React.FC<MilestoneEditorScreenProps> = ({
         {mode === 'edit' && onDelete && (
           <button
             type="button"
-            onClick={() => {
-              const ok = window.confirm(
-                `Remove milestone "${milestone?.name}"? Its tasks will stay inside the project.`
-              );
-              if (ok) void onDelete();
-            }}
+            onClick={() => setShowDeleteConfirm(true)}
             className="min-h-[48px] w-full rounded-full bg-[#2A2A30] px-6 text-sm font-semibold text-[#E08E89] hover:bg-[#36363E]"
           >
             Remove milestone
           </button>
         )}
       </form>
+
+      <ConfirmModal
+        open={showDiscardConfirm}
+        title="Discard changes?"
+        message="You have unsaved milestone edits. Leave this form without saving?"
+        confirmLabel="Discard"
+        destructive
+        onCancel={() => setShowDiscardConfirm(false)}
+        onConfirm={() => {
+          setShowDiscardConfirm(false);
+          onDirtyChange?.(false);
+          onCancel();
+        }}
+      />
+
+      <ConfirmModal
+        open={showDeleteConfirm}
+        title="Remove milestone?"
+        message={`Remove "${milestone?.name ?? 'this milestone'}" from active views? Its tasks stay in the project, and its history remains in backups.`}
+        confirmLabel="Remove milestone"
+        cancelLabel="Cancel"
+        destructive
+        onCancel={() => setShowDeleteConfirm(false)}
+        onConfirm={async () => {
+          setShowDeleteConfirm(false);
+          if (onDelete) {
+            const ok = await onDelete();
+            if (ok) onDirtyChange?.(false);
+          }
+        }}
+      />
     </div>
   );
 };

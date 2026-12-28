@@ -74,24 +74,3 @@ export function useOnlineStatus() {
 
   return isOnline;
 }
-
-export type ReminderPermission = 'supported-default' | 'granted' | 'denied' | 'unsupported';
-
-export function getNotificationPermissionState(): ReminderPermission {
-  if (typeof window === 'undefined' || !('Notification' in window)) {
-    return 'unsupported';
-  }
-  if (Notification.permission === 'granted') return 'granted';
-  if (Notification.permission === 'denied') return 'denied';
-  return 'supported-default';
-}
-
-export async function requestNotificationPermission(): Promise<ReminderPermission> {
-  if (typeof window === 'undefined' || !('Notification' in window)) {
-    return 'unsupported';
-  }
-  const result = await Notification.requestPermission();
-  if (result === 'granted') return 'granted';
-  if (result === 'denied') return 'denied';
-  return 'supported-default';
-}

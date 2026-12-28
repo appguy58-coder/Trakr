@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AttentionRole,
   MAX_SECONDARY_PROJECTS,
@@ -8,6 +8,7 @@ import {
   ProjectStatus,
 } from '../../domain/types';
 import { formatPriority } from '../../utils/format';
+import { ConfirmModal } from '../ui/ConfirmModal';
 
 interface ProjectFormScreenProps {
   mode: 'create' | 'edit';
@@ -15,6 +16,7 @@ interface ProjectFormScreenProps {
   presetRole?: AttentionRole;
   allProjects: Project[];
   onCancel: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
   onSubmitCreate: (data: {
     name: string;
     desired_outcome: string;
@@ -27,7 +29,7 @@ interface ProjectFormScreenProps {
     first_milestone_name: string | null;
     previousMainOutcome?: PreviousMainOutcome;
     displaceSecondaryId?: string;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   onSubmitEdit: (data: {
     name: string;
     desired_outcome: string;
@@ -35,7 +37,7 @@ interface ProjectFormScreenProps {
     priority: Priority;
     start_date: string | null;
     deadline: string | null;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
 }
 
 const PRIORITIES = [Priority.Critical, Priority.High, Priority.Medium, Priority.Low];
@@ -46,6 +48,7 @@ export const ProjectFormScreen: React.FC<ProjectFormScreenProps> = ({
   presetRole = AttentionRole.None,
   allProjects,
   onCancel,
+  onDirtyChange,
   onSubmitCreate,
   onSubmitEdit,
 }) => {
@@ -75,10 +78,11 @@ export const ProjectFormScreen: React.FC<ProjectFormScreenProps> = ({
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
 
   const isDirty =
     mode === 'create'
-      ? Boolean(name.trim() || desiredOutcome.trim() || description.trim() || firstMilestone.trim())
+      ? Boolean(name.trim() || desiredOutcome.trim() || description.trim() || firstMilestone.trim() || startDate || deadline)
       : name !== (initialProject?.name ?? '') ||
         desiredOutcome !== (initialProject?.desired_outcome ?? '') ||
         description !== (initialProject?.description ?? '') ||
@@ -86,10 +90,15 @@ export const ProjectFormScreen: React.FC<ProjectFormScreenProps> = ({
         startDate !== (initialProject?.start_date ?? '') ||
         deadline !== (initialProject?.deadline ?? '');
 
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
+
   const handleCancelClick = () => {
     if (isDirty) {
-      const ok = window.confirm('Discard your unsaved changes?');
-      if (!ok) return;
+      setShowDiscardConfirm(true);
+      return;
     }
     onCancel();
   };
@@ -114,8 +123,9 @@ export const ProjectFormScreen: React.FC<ProjectFormScreenProps> = ({
     setError(null);
     setSubmitting(true);
     try {
+      let ok = false;
       if (mode === 'create') {
-        await onSubmitCreate({
+        ok = await onSubmitCreate({
           name: name.trim(),
           desired_outcome: desiredOutcome.trim(),
           description: description.trim() || null,
@@ -139,7 +149,7 @@ export const ProjectFormScreen: React.FC<ProjectFormScreenProps> = ({
             attentionRole === AttentionRole.Secondary && secondariesFull ? displaceId : undefined,
         });
       } else {
-        await onSubmitEdit({
+        ok = await onSubmitEdit({
           name: name.trim(),
           desired_outcome: desiredOutcome.trim(),
           description: description.trim() || null,
@@ -147,6 +157,12 @@ export const ProjectFormScreen: React.FC<ProjectFormScreenProps> = ({
           start_date: startDate || null,
           deadline: deadline || null,
         });
+      }
+      if (ok) {
+        onDirtyChange?.(false);
+      } else {
+        setError('Could not save locally. Your edits are still here — please retry.');
+        setSubmitting(false);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save project.');
@@ -450,6 +466,20 @@ export const ProjectFormScreen: React.FC<ProjectFormScreenProps> = ({
           {submitting ? 'Saving…' : mode === 'create' ? 'Create project' : 'Save changes'}
         </button>
       </form>
+
+      <ConfirmModal
+        open={showDiscardConfirm}
+        title="Discard changes?"
+        message="You have unsaved project edits. Leave this form without saving?"
+        confirmLabel="Discard"
+        destructive
+        onCancel={() => setShowDiscardConfirm(false)}
+        onConfirm={() => {
+          setShowDiscardConfirm(false);
+          onDirtyChange?.(false);
+          onCancel();
+        }}
+      />
     </div>
   );
 };

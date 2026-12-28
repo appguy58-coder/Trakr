@@ -122,6 +122,7 @@ test('migrateSnapshot upgrades legacy v0 data non-destructively and rejects futu
   assert.equal(migrated.schema_version, CURRENT_SCHEMA_VERSION);
   assert.equal(migrated.snapshot.projects.length, 1);
   assert.equal(migrated.snapshot.projects[0].status, ProjectStatus.Archived);
+  assert.equal(migrated.snapshot.projects[0].attention_slot, null);
   assert.equal(migrated.snapshot.projects[0].next_action_task_id, null);
   assert.equal(migrated.snapshot.milestones[0].deleted_at, 99);
   assert.equal(migrated.snapshot.tasks[0].sort_order, 0);

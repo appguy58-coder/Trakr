@@ -14,6 +14,7 @@ import {
 } from '../../domain/progress';
 import { getMainProject, getSecondaryProjects } from '../../domain/rules';
 import { WeeklyClock } from '../ui/WeeklyClock';
+import { SyncStatusButton, type SyncStatusKind } from '../ui/SyncStatusButton';
 
 interface HomeScreenProps {
   projects: Project[];
@@ -21,6 +22,7 @@ interface HomeScreenProps {
   tasks: Task[];
   weeklyTarget: number;
   unprocessedInboxCount: number;
+  syncStatus?: SyncStatusKind;
   onOpenProject: (projectId: string) => void;
   onOpenProjects: () => void;
   onOpenCreateProject: (presetRole?: AttentionRole) => void;
@@ -34,6 +36,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   tasks,
   weeklyTarget,
   unprocessedInboxCount,
+  syncStatus = 'local_only',
   onOpenProject,
   onOpenProjects,
   onOpenCreateProject,
@@ -82,6 +85,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               {unprocessedInboxCount}
             </span>
           </button>
+          {syncStatus !== 'local_only' && (
+            <div className="lg:hidden">
+              <SyncStatusButton status={syncStatus} variant="icon" onClick={onOpenSettings} />
+            </div>
+          )}
           <button
             type="button"
             onClick={onOpenSettings}

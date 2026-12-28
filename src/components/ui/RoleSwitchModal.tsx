@@ -22,7 +22,7 @@ interface RoleSwitchModalProps {
     activateIfPlanned?: boolean;
     previousMainOutcome?: PreviousMainOutcome;
     displaceSecondaryId?: string;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
 }
 
 export const RoleSwitchModal: React.FC<RoleSwitchModalProps> = ({
@@ -80,8 +80,9 @@ export const RoleSwitchModal: React.FC<RoleSwitchModalProps> = ({
     if (isPlanned && !activatePlanned) return;
     setSubmitting(true);
     try {
+      let ok = false;
       if (desiredRole === AttentionRole.Main) {
-        await onConfirm({
+        ok = await onConfirm({
           activateIfPlanned: isPlanned ? activatePlanned : undefined,
           previousMainOutcome: currentMain
             ? {
@@ -91,12 +92,12 @@ export const RoleSwitchModal: React.FC<RoleSwitchModalProps> = ({
             : undefined,
         });
       } else {
-        await onConfirm({
+        ok = await onConfirm({
           activateIfPlanned: isPlanned ? activatePlanned : undefined,
           displaceSecondaryId: needsDisplacementForSecondary ? displaceId : undefined,
         });
       }
-      onClose();
+      if (ok) onClose();
     } finally {
       setSubmitting(false);
     }

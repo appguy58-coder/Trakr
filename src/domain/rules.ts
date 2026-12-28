@@ -27,11 +27,53 @@ export function clampWeeklyTarget(value: number): number {
   return Math.max(MIN_WEEKLY_TARGET, Math.min(MAX_WEEKLY_TARGET, Math.round(value)));
 }
 
+const DATE_ONLY_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * Validates a strict YYYY-MM-DD calendar date without timezone conversion.
+ */
+export function isValidDateOnly(value: string): boolean {
+  const match = DATE_ONLY_REGEX.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  return (
+    dt.getUTCFullYear() === year &&
+    dt.getUTCMonth() === month - 1 &&
+    dt.getUTCDate() === day
+  );
+}
+
+export function assertValidOptionalDateOnly(value: string | null | undefined, label: string): void {
+  if (value === null || value === undefined || value === '') return;
+  if (!isValidDateOnly(value)) {
+    throw new DomainError(`${label} must be a valid calendar date (YYYY-MM-DD).`);
+  }
+}
+
+export function isProjectEligibleForNewWork(project: Project): boolean {
+  return (
+    project.status === ProjectStatus.Active ||
+    project.status === ProjectStatus.Planned ||
+    project.status === ProjectStatus.Paused
+  );
+}
+
+export function pickNextSecondarySlot(secondaries: Project[]): 1 | 2 {
+  const hasSlot1 = secondaries.some((p) => p.attention_slot === 1);
+  return hasSlot1 ? 2 : 1;
+}
+
 export function validateProjectFields(input: {
   name: string;
   desired_outcome: string;
   status: ProjectStatus;
   attention_role: AttentionRole;
+  start_date?: string | null;
+  deadline?: string | null;
 }): void {
   if (!input.name.trim()) {
     throw new DomainError('Project name is required.');
@@ -42,6 +84,8 @@ export function validateProjectFields(input: {
   if (input.status !== ProjectStatus.Active && input.attention_role !== AttentionRole.None) {
     throw new DomainError('Only Active projects can have a Main or Secondary attention role.');
   }
+  assertValidOptionalDateOnly(input.start_date, 'Start date');
+  assertValidOptionalDateOnly(input.deadline, 'Deadline');
 }
 
 export function getMainProject(projects: Project[]): Project | null {
@@ -57,7 +101,12 @@ export function getSecondaryProjects(projects: Project[]): Project[] {
     .filter(
       (p) => p.status === ProjectStatus.Active && p.attention_role === AttentionRole.Secondary
     )
-    .sort((a, b) => a.updated_at - b.updated_at || a.created_at - b.created_at);
+    .sort((a, b) => {
+      const slotA = a.attention_slot ?? 99;
+      const slotB = b.attention_slot ?? 99;
+      if (slotA !== slotB) return slotA - slotB;
+      return a.created_at - b.created_at || a.id.localeCompare(b.id);
+    });
 }
 
 /**
@@ -72,9 +121,19 @@ export function assertPortfolioInvariants(projects: Project[]): void {
   if (secondaries.length > MAX_SECONDARY_PROJECTS) {
     throw new DomainError('At most two projects can hold the Secondary attention role.');
   }
+  const usedSlots = new Set<number>();
   for (const p of projects) {
     if (p.status !== ProjectStatus.Active && p.attention_role !== AttentionRole.None) {
       throw new DomainError(`Project "${p.name}" cannot hold an attention role while ${p.status}.`);
+    }
+    if (p.attention_role !== AttentionRole.Secondary && p.attention_slot !== null && p.attention_slot !== undefined) {
+      throw new DomainError(`Project "${p.name}" cannot keep a Secondary slot without the Secondary role.`);
+    }
+    if (p.attention_role === AttentionRole.Secondary && (p.attention_slot === 1 || p.attention_slot === 2)) {
+      if (usedSlots.has(p.attention_slot)) {
+        throw new DomainError('Secondary projects cannot share the same Home slot.');
+      }
+      usedSlots.add(p.attention_slot);
     }
   }
 }
@@ -129,17 +188,20 @@ export function applySetMainProject(
 
     if (outcome.kind === 'none') {
       currentMain.attention_role = AttentionRole.None;
+      currentMain.attention_slot = null;
       currentMain.updated_at = nowMs;
       changed.add(currentMain.id);
     } else if (outcome.kind === 'pause') {
       currentMain.status = ProjectStatus.Paused;
       currentMain.attention_role = AttentionRole.None;
+      currentMain.attention_slot = null;
       currentMain.updated_at = nowMs;
       changed.add(currentMain.id);
     } else if (outcome.kind === 'secondary') {
       const currentSecondaries = next.filter(
         (p) => p.attention_role === AttentionRole.Secondary && p.id !== target.id
       );
+      let assignedSlot: 1 | 2;
       if (currentSecondaries.length >= MAX_SECONDARY_PROJECTS) {
         if (!outcome.displaceSecondaryId) {
           throw new DomainError(
@@ -150,18 +212,26 @@ export function applySetMainProject(
         if (!displaced) {
           throw new DomainError('Selected Secondary project to displace was not found.');
         }
+        assignedSlot =
+          displaced.attention_slot ??
+          pickNextSecondarySlot(currentSecondaries.filter((p) => p.id !== displaced.id));
         displaced.attention_role = AttentionRole.None;
+        displaced.attention_slot = null;
         displaced.updated_at = nowMs;
         changed.add(displaced.id);
+      } else {
+        assignedSlot = pickNextSecondarySlot(currentSecondaries);
       }
       currentMain.attention_role = AttentionRole.Secondary;
+      currentMain.attention_slot = assignedSlot;
       currentMain.updated_at = nowMs;
       changed.add(currentMain.id);
     }
   }
 
-  if (target.attention_role !== AttentionRole.Main || wasTargetSecondary) {
+  if (target.attention_role !== AttentionRole.Main || wasTargetSecondary || target.attention_slot !== null) {
     target.attention_role = AttentionRole.Main;
+    target.attention_slot = null;
     target.updated_at = nowMs;
     changed.add(target.id);
   }
@@ -203,12 +273,22 @@ export function applySetSecondaryProject(
   }
 
   if (target.attention_role === AttentionRole.Secondary) {
+    if (target.attention_slot !== 1 && target.attention_slot !== 2) {
+      const others = next.filter(
+        (p) => p.attention_role === AttentionRole.Secondary && p.id !== target.id
+      );
+      target.attention_slot = pickNextSecondarySlot(others);
+      target.updated_at = nowMs;
+      changed.add(target.id);
+    }
+    assertPortfolioInvariants(next);
     return { projects: next, changedIds: Array.from(changed) };
   }
 
   const currentSecondaries = next.filter(
     (p) => p.attention_role === AttentionRole.Secondary && p.id !== target.id
   );
+  let assignedSlot: 1 | 2;
   if (currentSecondaries.length >= MAX_SECONDARY_PROJECTS) {
     if (!options?.displaceSecondaryId) {
       throw new DomainError('Both Secondary slots are full. Choose which project to replace.');
@@ -217,12 +297,19 @@ export function applySetSecondaryProject(
     if (!displaced) {
       throw new DomainError('Selected Secondary project to replace was not found.');
     }
+    assignedSlot =
+      displaced.attention_slot ??
+      pickNextSecondarySlot(currentSecondaries.filter((p) => p.id !== displaced.id));
     displaced.attention_role = AttentionRole.None;
+    displaced.attention_slot = null;
     displaced.updated_at = nowMs;
     changed.add(displaced.id);
+  } else {
+    assignedSlot = pickNextSecondarySlot(currentSecondaries);
   }
 
   target.attention_role = AttentionRole.Secondary;
+  target.attention_slot = assignedSlot;
   target.updated_at = nowMs;
   changed.add(target.id);
 
@@ -231,8 +318,8 @@ export function applySetSecondaryProject(
 }
 
 export function applyClearAttentionRole(project: Project, nowMs: number): Project {
-  if (project.attention_role === AttentionRole.None) return project;
-  return { ...project, attention_role: AttentionRole.None, updated_at: nowMs };
+  if (project.attention_role === AttentionRole.None && project.attention_slot === null) return project;
+  return { ...project, attention_role: AttentionRole.None, attention_slot: null, updated_at: nowMs };
 }
 
 export function applyPauseProject(project: Project, nowMs: number): Project {
@@ -243,6 +330,7 @@ export function applyPauseProject(project: Project, nowMs: number): Project {
     ...project,
     status: ProjectStatus.Paused,
     attention_role: AttentionRole.None,
+    attention_slot: null,
     updated_at: nowMs,
   };
 }
@@ -255,6 +343,7 @@ export function applyResumeProject(project: Project, nowMs: number): Project {
     ...project,
     status: ProjectStatus.Active,
     attention_role: AttentionRole.None,
+    attention_slot: null,
     updated_at: nowMs,
   };
 }
@@ -265,6 +354,7 @@ export function applyArchiveProject(project: Project, nowMs: number): Project {
     ...project,
     status: ProjectStatus.Archived,
     attention_role: AttentionRole.None,
+    attention_slot: null,
     archived_at: nowMs,
     updated_at: nowMs,
   };
@@ -284,6 +374,7 @@ export function applyRestoreProject(project: Project, nowMs: number): Project {
     ...project,
     status: project.completed_at !== null ? ProjectStatus.Completed : ProjectStatus.Active,
     attention_role: AttentionRole.None,
+    attention_slot: null,
     archived_at: null,
     updated_at: nowMs,
   };
@@ -300,6 +391,7 @@ export function applyReopenProject(project: Project, nowMs: number): Project {
     ...project,
     status: ProjectStatus.Active,
     attention_role: AttentionRole.None,
+    attention_slot: null,
     completed_at: null,
     updated_at: nowMs,
   };
@@ -451,6 +543,23 @@ export function applyReopenMilestone(
   };
 }
 
+export interface CompleteProjectTaskChange {
+  taskId: string;
+  title: string;
+  action: 'complete' | 'cancel' | 'move';
+  fromProjectId: string;
+  fromStatus: TaskStatus;
+  toProjectId: string;
+  toStatus: TaskStatus;
+}
+
+export interface CompleteProjectMilestoneChange {
+  milestoneId: string;
+  name: string;
+  fromStatus: MilestoneStatus;
+  toStatus: MilestoneStatus;
+}
+
 /**
  * Validates and applies explicit resolutions for open tasks when completing a project.
  */
@@ -461,10 +570,18 @@ export function applyCompleteProjectWithResolutions(
   projectId: string,
   resolutions: Record<string, OpenTaskResolution>,
   nowMs: number
-): { projects: Project[]; milestones: Milestone[]; tasks: Task[] } {
+): {
+  projects: Project[];
+  milestones: Milestone[];
+  tasks: Task[];
+  taskChanges: CompleteProjectTaskChange[];
+  milestoneChanges: CompleteProjectMilestoneChange[];
+} {
   const nextProjects = projects.map((p) => ({ ...p }));
   const nextTasks = tasks.map((t) => ({ ...t }));
   const nextMilestones = milestones.map((m) => ({ ...m }));
+  const taskChanges: CompleteProjectTaskChange[] = [];
+  const milestoneChanges: CompleteProjectMilestoneChange[] = [];
 
   const project = nextProjects.find((p) => p.id === projectId);
   if (!project) throw new DomainError('Project not found.');
@@ -478,29 +595,64 @@ export function applyCompleteProjectWithResolutions(
     if (!res) {
       throw new DomainError(`Choose how to handle open task "${task.title}".`);
     }
+    const fromStatus = task.status;
     if (res.action === 'complete') {
       task.status = TaskStatus.Completed;
       task.completed_at = nowMs;
       task.updated_at = nowMs;
+      taskChanges.push({
+        taskId: task.id,
+        title: task.title,
+        action: 'complete',
+        fromProjectId: projectId,
+        fromStatus,
+        toProjectId: projectId,
+        toStatus: TaskStatus.Completed,
+      });
     } else if (res.action === 'cancel') {
       task.status = TaskStatus.Cancelled;
       task.completed_at = null;
       task.updated_at = nowMs;
+      taskChanges.push({
+        taskId: task.id,
+        title: task.title,
+        action: 'cancel',
+        fromProjectId: projectId,
+        fromStatus,
+        toProjectId: projectId,
+        toStatus: TaskStatus.Cancelled,
+      });
     } else if (res.action === 'leave_open') {
       // Leave untouched inside completed project
     } else if (res.action === 'move') {
       const targetProj = nextProjects.find((p) => p.id === res.targetProjectId);
-      if (!targetProj || targetProj.id === projectId || targetProj.status === ProjectStatus.Archived) {
-        throw new DomainError(`Invalid target project for moving task "${task.title}".`);
+      if (
+        !targetProj ||
+        targetProj.id === projectId ||
+        !isProjectEligibleForNewWork(targetProj)
+      ) {
+        throw new DomainError(
+          `Choose an Active, Planned, or Paused project to move task "${task.title}".`
+        );
       }
       task.project_id = targetProj.id;
       task.milestone_id = null;
       task.updated_at = nowMs;
+      taskChanges.push({
+        taskId: task.id,
+        title: task.title,
+        action: 'move',
+        fromProjectId: projectId,
+        fromStatus,
+        toProjectId: targetProj.id,
+        toStatus: task.status,
+      });
     }
   }
 
   project.status = ProjectStatus.Completed;
   project.attention_role = AttentionRole.None;
+  project.attention_slot = null;
   project.completed_at = nowMs;
   project.updated_at = nowMs;
 
@@ -516,10 +668,25 @@ export function applyCompleteProjectWithResolutions(
 
   // Reconcile affected milestones
   for (let i = 0; i < nextMilestones.length; i++) {
-    const reconciled = reconcileMilestoneStatus(nextMilestones[i], nextTasks, nowMs);
+    const before = nextMilestones[i];
+    const reconciled = reconcileMilestoneStatus(before, nextTasks, nowMs);
     nextMilestones[i] = reconciled.milestone;
+    if (reconciled.milestone.status !== before.status) {
+      milestoneChanges.push({
+        milestoneId: before.id,
+        name: before.name,
+        fromStatus: before.status,
+        toStatus: reconciled.milestone.status,
+      });
+    }
   }
 
   assertPortfolioInvariants(nextProjects);
-  return { projects: nextProjects, milestones: nextMilestones, tasks: nextTasks };
+  return {
+    projects: nextProjects,
+    milestones: nextMilestones,
+    tasks: nextTasks,
+    taskChanges,
+    milestoneChanges,
+  };
 }

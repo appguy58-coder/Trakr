@@ -28,8 +28,10 @@ import {
   applyResumeProject,
   applySetMainProject,
   applySetSecondaryProject,
+  assertValidOptionalDateOnly,
   clampWeeklyTarget,
   DomainError,
+  isProjectEligibleForNewWork,
   reconcileMilestoneStatus,
   reconcileNextAction,
   validateProjectFields,
@@ -58,11 +60,93 @@ function makeActivity(
   };
 }
 
+function assertProjectEligible(projects: Project[], projectId: string, actionLabel: string): Project {
+  const project = projects.find((p) => p.id === projectId);
+  if (!project) {
+    throw new DomainError('Selected project was not found.');
+  }
+  if (!isProjectEligibleForNewWork(project)) {
+    throw new DomainError(
+      `Cannot ${actionLabel} on a ${project.status} project. Reopen or restore "${project.name}" first.`
+    );
+  }
+  return project;
+}
+
+function buildRoleChangeActivities(
+  beforeProjects: Project[],
+  afterProjects: Project[],
+  changedIds: string[],
+  nowMs: number
+): ActivityRecord[] {
+  const beforeMap = new Map(beforeProjects.map((p) => [p.id, p]));
+  const afterMap = new Map(afterProjects.map((p) => [p.id, p]));
+  const activities: ActivityRecord[] = [];
+
+  for (const id of changedIds) {
+    const before = beforeMap.get(id);
+    const after = afterMap.get(id);
+    if (!after) continue;
+    if (
+      before &&
+      before.status === after.status &&
+      before.attention_role === after.attention_role &&
+      before.attention_slot === after.attention_slot
+    ) {
+      continue;
+    }
+
+    let summary: string;
+    if (after.attention_role === AttentionRole.Main) {
+      summary = `Set "${after.name}" as Main project`;
+    } else if (after.attention_role === AttentionRole.Secondary) {
+      summary = `Set "${after.name}" as Secondary project (slot ${after.attention_slot ?? '?'})`;
+    } else if (before?.status !== ProjectStatus.Paused && after.status === ProjectStatus.Paused) {
+      summary = `Paused "${after.name}" and cleared attention role`;
+    } else if (before?.attention_role !== AttentionRole.None) {
+      summary = `Removed attention role from "${after.name}"`;
+    } else {
+      summary = `Activated "${after.name}"`;
+    }
+
+    activities.push(
+      makeActivity(
+        'project',
+        id,
+        'attention_role_changed',
+        summary,
+        nowMs,
+        before
+          ? {
+              status: before.status,
+              attention_role: before.attention_role,
+              attention_slot: before.attention_slot,
+            }
+          : undefined,
+        {
+          status: after.status,
+          attention_role: after.attention_role,
+          attention_slot: after.attention_slot,
+        }
+      )
+    );
+  }
+
+  return activities;
+}
+
 export function getWeeklyTarget(snapshot: TrakrSnapshot): number {
   const pref = snapshot.preferences.find((p) => p.key === 'weekly_task_target');
   if (!pref) return DEFAULT_WEEKLY_TARGET;
   const num = Number.parseInt(pref.value, 10);
   return clampWeeklyTarget(num);
+}
+
+export function getLastBackupExportedAt(snapshot: TrakrSnapshot): number | null {
+  const pref = snapshot.preferences.find((p) => p.key === 'last_backup_exported_at');
+  if (!pref) return null;
+  const num = Number.parseInt(pref.value, 10);
+  return Number.isFinite(num) && num > 0 ? num : null;
 }
 
 export function getHasCompletedOnboarding(snapshot: TrakrSnapshot): boolean {
@@ -76,6 +160,7 @@ export function setPreferenceMut(
   nowMs: number = Date.now()
 ): TrakrSnapshot {
   const existing = snapshot.preferences.find((p) => p.key === key);
+  if (existing && existing.value === value) return snapshot;
   const nextPrefs = existing
     ? snapshot.preferences.map((p) => (p.key === key ? { ...p, value, updated_at: nowMs } : p))
     : [...snapshot.preferences, { key, value, updated_at: nowMs }];
@@ -121,11 +206,16 @@ export function createProjectMut(
 ): { snapshot: TrakrSnapshot; project: Project } {
   const status = input.status ?? ProjectStatus.Active;
   const desiredRole = input.attention_role ?? AttentionRole.None;
+  const startDate = input.start_date || null;
+  const deadline = input.deadline || null;
+
   validateProjectFields({
     name: input.name,
     desired_outcome: input.desired_outcome,
     status,
     attention_role: desiredRole,
+    start_date: startDate,
+    deadline,
   });
 
   const project: Project = {
@@ -136,8 +226,9 @@ export function createProjectMut(
     priority: input.priority ?? Priority.Medium,
     status,
     attention_role: AttentionRole.None, // Assigned atomically below if Main/Secondary
-    start_date: input.start_date || null,
-    deadline: input.deadline || null,
+    attention_slot: null,
+    start_date: startDate,
+    deadline,
     next_action_task_id: null,
     notes: null,
     created_at: nowMs,
@@ -147,15 +238,33 @@ export function createProjectMut(
   };
 
   let nextProjects = [...snapshot.projects, project];
+  const roleActivities: ActivityRecord[] = [];
+
   if (desiredRole === AttentionRole.Main) {
     const res = applySetMainProject(nextProjects, project.id, nowMs, {
       previousMainOutcome: input.previousMainOutcome,
     });
+    roleActivities.push(
+      ...buildRoleChangeActivities(
+        nextProjects,
+        res.projects,
+        res.changedIds.filter((id) => id !== project.id),
+        nowMs
+      )
+    );
     nextProjects = res.projects;
   } else if (desiredRole === AttentionRole.Secondary) {
     const res = applySetSecondaryProject(nextProjects, project.id, nowMs, {
       displaceSecondaryId: input.displaceSecondaryId,
     });
+    roleActivities.push(
+      ...buildRoleChangeActivities(
+        nextProjects,
+        res.projects,
+        res.changedIds.filter((id) => id !== project.id),
+        nowMs
+      )
+    );
     nextProjects = res.projects;
   }
 
@@ -166,7 +275,9 @@ export function createProjectMut(
       status: created.status,
       priority: created.priority,
       attention_role: created.attention_role,
+      attention_slot: created.attention_slot,
     }),
+    ...roleActivities,
   ];
 
   if (input.first_milestone_name?.trim()) {
@@ -226,20 +337,38 @@ export function updateProjectMut(
   };
   validateProjectFields(updated);
 
+  const trackedFields: Array<
+    keyof Pick<Project, 'name' | 'description' | 'desired_outcome' | 'priority' | 'start_date' | 'deadline' | 'notes'>
+  > = ['name', 'description', 'desired_outcome', 'priority', 'start_date', 'deadline', 'notes'];
+
+  const beforeDiff: Record<string, unknown> = {};
+  const afterDiff: Record<string, unknown> = {};
+  const changedKeys: string[] = [];
+
+  for (const key of trackedFields) {
+    if (target[key] !== updated[key]) {
+      beforeDiff[key] = target[key];
+      afterDiff[key] = updated[key];
+      changedKeys.push(key);
+    }
+  }
+
+  if (changedKeys.length === 0) {
+    return snapshot;
+  }
+
   const summary =
-    patch.priority !== undefined && patch.priority !== target.priority && Object.keys(patch).length === 1
+    changedKeys.length === 1 && changedKeys[0] === 'priority'
       ? `Changed priority of "${updated.name}" to ${updated.priority}`
-      : patch.notes !== undefined && Object.keys(patch).length === 1
+      : changedKeys.length === 1 && changedKeys[0] === 'notes'
         ? `Updated notes for "${updated.name}"`
-        : `Updated project "${updated.name}"`;
+        : `Updated project "${updated.name}" (${changedKeys.map((k) => k.replace('_', ' ')).join(', ')})`;
 
   return {
     ...snapshot,
     projects: snapshot.projects.map((p) => (p.id === projectId ? updated : p)),
     activity_records: [
-      makeActivity('project', projectId, 'project_updated', summary, nowMs, {
-        priority: target.priority,
-      }, { priority: updated.priority }),
+      makeActivity('project', projectId, 'project_updated', summary, nowMs, beforeDiff, afterDiff),
       ...snapshot.activity_records,
     ],
   };
@@ -271,14 +400,11 @@ export function setMainProjectMut(
   nowMs: number = Date.now()
 ): TrakrSnapshot {
   const res = applySetMainProject(snapshot.projects, projectId, nowMs, options);
-  const target = res.projects.find((p) => p.id === projectId)!;
+  const activities = buildRoleChangeActivities(snapshot.projects, res.projects, res.changedIds, nowMs);
   return {
     ...snapshot,
     projects: res.projects,
-    activity_records: [
-      makeActivity('project', projectId, 'attention_role_changed', `Set "${target.name}" as Main project`, nowMs, undefined, { attention_role: AttentionRole.Main }),
-      ...snapshot.activity_records,
-    ],
+    activity_records: [...activities, ...snapshot.activity_records],
   };
 }
 
@@ -289,14 +415,11 @@ export function setSecondaryProjectMut(
   nowMs: number = Date.now()
 ): TrakrSnapshot {
   const res = applySetSecondaryProject(snapshot.projects, projectId, nowMs, options);
-  const target = res.projects.find((p) => p.id === projectId)!;
+  const activities = buildRoleChangeActivities(snapshot.projects, res.projects, res.changedIds, nowMs);
   return {
     ...snapshot,
     projects: res.projects,
-    activity_records: [
-      makeActivity('project', projectId, 'attention_role_changed', `Set "${target.name}" as Secondary project`, nowMs, undefined, { attention_role: AttentionRole.Secondary }),
-      ...snapshot.activity_records,
-    ],
+    activity_records: [...activities, ...snapshot.activity_records],
   };
 }
 
@@ -307,12 +430,23 @@ export function clearRoleMut(
 ): TrakrSnapshot {
   const target = snapshot.projects.find((p) => p.id === projectId);
   if (!target) throw new DomainError('Project not found.');
+  if (target.attention_role === AttentionRole.None && target.attention_slot === null) {
+    return snapshot;
+  }
   const updated = applyClearAttentionRole(target, nowMs);
   return {
     ...snapshot,
     projects: snapshot.projects.map((p) => (p.id === projectId ? updated : p)),
     activity_records: [
-      makeActivity('project', projectId, 'attention_role_changed', `Removed attention role from "${target.name}"`, nowMs, { attention_role: target.attention_role }, { attention_role: AttentionRole.None }),
+      makeActivity(
+        'project',
+        projectId,
+        'attention_role_changed',
+        `Removed attention role from "${target.name}"`,
+        nowMs,
+        { attention_role: target.attention_role, attention_slot: target.attention_slot },
+        { attention_role: AttentionRole.None, attention_slot: null }
+      ),
       ...snapshot.activity_records,
     ],
   };
@@ -349,6 +483,7 @@ export function resumeProjectMut(snapshot: TrakrSnapshot, projectId: string, now
 export function archiveProjectMut(snapshot: TrakrSnapshot, projectId: string, nowMs: number = Date.now()): TrakrSnapshot {
   const target = snapshot.projects.find((p) => p.id === projectId);
   if (!target) throw new DomainError('Project not found.');
+  if (target.status === ProjectStatus.Archived) return snapshot;
   const updated = applyArchiveProject(target, nowMs);
   return {
     ...snapshot,
@@ -409,23 +544,79 @@ export function completeProjectMut(
     nowMs
   );
 
+  const activities: ActivityRecord[] = [
+    makeActivity(
+      'project',
+      projectId,
+      'project_completed',
+      `Completed "${target.name}" (pre-completion progress: ${preProgress.displayPercent !== null ? `${preProgress.displayPercent}%` : 'Not started'})`,
+      nowMs,
+      { status: target.status, calculated_progress: preProgress.percentage },
+      { status: ProjectStatus.Completed, display_progress: 100 }
+    ),
+  ];
+
+  for (const tc of res.taskChanges) {
+    if (tc.action === 'complete') {
+      activities.push(
+        makeActivity(
+          'task',
+          tc.taskId,
+          'task_status_changed',
+          `Completed task "${tc.title}" while completing "${target.name}"`,
+          nowMs,
+          { status: tc.fromStatus, project_id: tc.fromProjectId },
+          { status: tc.toStatus, project_id: tc.toProjectId }
+        )
+      );
+    } else if (tc.action === 'cancel') {
+      activities.push(
+        makeActivity(
+          'task',
+          tc.taskId,
+          'task_status_changed',
+          `Cancelled task "${tc.title}" while completing "${target.name}"`,
+          nowMs,
+          { status: tc.fromStatus, project_id: tc.fromProjectId },
+          { status: tc.toStatus, project_id: tc.toProjectId }
+        )
+      );
+    } else if (tc.action === 'move') {
+      const destName = res.projects.find((p) => p.id === tc.toProjectId)?.name ?? 'another project';
+      activities.push(
+        makeActivity(
+          'task',
+          tc.taskId,
+          'task_moved',
+          `Moved task "${tc.title}" from "${target.name}" to "${destName}"`,
+          nowMs,
+          { project_id: tc.fromProjectId },
+          { project_id: tc.toProjectId }
+        )
+      );
+    }
+  }
+
+  for (const mc of res.milestoneChanges) {
+    activities.push(
+      makeActivity(
+        'milestone',
+        mc.milestoneId,
+        'milestone_status_changed',
+        `Milestone "${mc.name}" changed from ${mc.fromStatus.replace('_', ' ')} to ${mc.toStatus.replace('_', ' ')}`,
+        nowMs,
+        { status: mc.fromStatus },
+        { status: mc.toStatus }
+      )
+    );
+  }
+
   return {
     ...snapshot,
     projects: res.projects,
     milestones: res.milestones,
     tasks: res.tasks,
-    activity_records: [
-      makeActivity(
-        'project',
-        projectId,
-        'project_completed',
-        `Completed "${target.name}" (pre-completion progress: ${preProgress.displayPercent !== null ? `${preProgress.displayPercent}%` : 'Not started'})`,
-        nowMs,
-        { status: target.status, calculated_progress: preProgress.percentage },
-        { status: ProjectStatus.Completed, display_progress: 100 }
-      ),
-      ...snapshot.activity_records,
-    ],
+    activity_records: [...activities, ...snapshot.activity_records],
   };
 }
 
@@ -441,6 +632,10 @@ export function createMilestoneMut(
   nowMs: number = Date.now()
 ): { snapshot: TrakrSnapshot; milestone: Milestone } {
   if (!input.name.trim()) throw new DomainError('Milestone name is required.');
+  assertProjectEligible(snapshot.projects, input.project_id, 'add a milestone');
+  const targetDate = input.target_date || null;
+  assertValidOptionalDateOnly(targetDate, 'Target date');
+
   const existing = snapshot.milestones.filter(
     (m) => m.project_id === input.project_id && m.deleted_at === null
   );
@@ -450,7 +645,7 @@ export function createMilestoneMut(
     name: input.name.trim(),
     description: input.description?.trim() || null,
     completion_criteria: input.completion_criteria?.trim() || null,
-    target_date: input.target_date || null,
+    target_date: targetDate,
     sort_order: existing.length,
     status: MilestoneStatus.NotStarted,
     created_at: nowMs,
@@ -481,6 +676,9 @@ export function updateMilestoneMut(
   if (!target) throw new DomainError('Milestone not found.');
   const nextName = patch.name !== undefined ? patch.name.trim() : target.name;
   if (!nextName) throw new DomainError('Milestone name is required.');
+  const nextTargetDate = patch.target_date !== undefined ? patch.target_date || null : target.target_date;
+  assertValidOptionalDateOnly(nextTargetDate, 'Target date');
+
   const updated: Milestone = {
     ...target,
     name: nextName,
@@ -490,7 +688,7 @@ export function updateMilestoneMut(
       patch.completion_criteria !== undefined
         ? patch.completion_criteria?.trim() || null
         : target.completion_criteria,
-    target_date: patch.target_date !== undefined ? patch.target_date || null : target.target_date,
+    target_date: nextTargetDate,
     updated_at: nowMs,
   };
   return {
@@ -567,6 +765,11 @@ export function reopenMilestoneMut(
   };
 }
 
+/**
+ * Milestones are soft-deleted (`deleted_at`) so audit history and backups remain intact,
+ * while their tasks are detached and kept inside the project.
+ * (Projects are archived and fully restorable.)
+ */
 export function deleteMilestoneMut(
   snapshot: TrakrSnapshot,
   milestoneId: string,
@@ -574,7 +777,6 @@ export function deleteMilestoneMut(
 ): TrakrSnapshot {
   const target = snapshot.milestones.find((m) => m.id === milestoneId && m.deleted_at === null);
   if (!target) return snapshot;
-  // Detach tasks cleanly (preserve all tasks as project-level tasks)
   const nextTasks = snapshot.tasks.map((t) =>
     t.milestone_id === milestoneId ? { ...t, milestone_id: null, updated_at: nowMs } : t
   );
@@ -620,8 +822,13 @@ export function createTaskMut(
   nowMs: number = Date.now()
 ): { snapshot: TrakrSnapshot; task: Task; returnedMilestoneNames: string[] } {
   if (!input.title.trim()) throw new DomainError('Task title is required.');
+  assertProjectEligible(snapshot.projects, input.project_id, 'add a task');
   const milestoneId = input.milestone_id || null;
   validateMilestoneMatchesProject(snapshot.milestones, input.project_id, milestoneId);
+  const scheduledAt = input.scheduled_at || null;
+  const dueAt = input.due_at || null;
+  assertValidOptionalDateOnly(scheduledAt, 'Scheduled date');
+  assertValidOptionalDateOnly(dueAt, 'Due date');
 
   const status = input.status ?? TaskStatus.Todo;
   const siblingCount = snapshot.tasks.filter(
@@ -637,8 +844,8 @@ export function createTaskMut(
     priority: input.priority ?? Priority.Medium,
     status,
     sort_order: siblingCount,
-    scheduled_at: input.scheduled_at || null,
-    due_at: input.due_at || null,
+    scheduled_at: scheduledAt,
+    due_at: dueAt,
     notes: input.notes?.trim() || null,
     created_at: nowMs,
     updated_at: nowMs,
@@ -722,6 +929,9 @@ export function updateTaskMut(
 
   const nextProjectId = patch.project_id ?? existing.project_id;
   const projectChanged = nextProjectId !== existing.project_id;
+  if (projectChanged) {
+    assertProjectEligible(snapshot.projects, nextProjectId, 'move a task');
+  }
   const nextMilestoneId =
     patch.milestone_id !== undefined
       ? patch.milestone_id || null
@@ -732,6 +942,12 @@ export function updateTaskMut(
 
   const nextTitle = patch.title !== undefined ? patch.title.trim() : existing.title;
   if (!nextTitle) throw new DomainError('Task title is required.');
+
+  const nextScheduledAt =
+    patch.scheduled_at !== undefined ? patch.scheduled_at || null : existing.scheduled_at;
+  const nextDueAt = patch.due_at !== undefined ? patch.due_at || null : existing.due_at;
+  assertValidOptionalDateOnly(nextScheduledAt, 'Scheduled date');
+  assertValidOptionalDateOnly(nextDueAt, 'Due date');
 
   const nextStatus = patch.status ?? existing.status;
   let completedAt = existing.completed_at;
@@ -750,9 +966,8 @@ export function updateTaskMut(
       patch.description !== undefined ? patch.description?.trim() || null : existing.description,
     priority: patch.priority ?? existing.priority,
     status: nextStatus,
-    scheduled_at:
-      patch.scheduled_at !== undefined ? patch.scheduled_at || null : existing.scheduled_at,
-    due_at: patch.due_at !== undefined ? patch.due_at || null : existing.due_at,
+    scheduled_at: nextScheduledAt,
+    due_at: nextDueAt,
     notes: patch.notes !== undefined ? patch.notes?.trim() || null : existing.notes,
     completed_at: completedAt,
     updated_at: nowMs,
@@ -771,7 +986,18 @@ export function updateTaskMut(
       makeActivity('task', taskId, 'task_status_changed', label, nowMs, { status: existing.status }, { status: nextStatus })
     );
   } else if (projectChanged) {
-    activities.push(makeActivity('task', taskId, 'task_moved', `Moved task "${updated.title}" to another project`, nowMs));
+    const destName = snapshot.projects.find((p) => p.id === nextProjectId)?.name ?? 'another project';
+    activities.push(
+      makeActivity(
+        'task',
+        taskId,
+        'task_moved',
+        `Moved task "${updated.title}" to "${destName}"`,
+        nowMs,
+        { project_id: existing.project_id },
+        { project_id: nextProjectId }
+      )
+    );
   } else {
     activities.push(makeActivity('task', taskId, 'task_updated', `Updated task "${updated.title}"`, nowMs));
   }
@@ -829,6 +1055,10 @@ export function updateTaskMut(
   };
 }
 
+/**
+ * Tasks are soft-deleted (`deleted_at`) so project history and JSON backups retain the audit trail.
+ * (Projects are archived and fully restorable from the Projects screen.)
+ */
 export function deleteTaskMut(
   snapshot: TrakrSnapshot,
   taskId: string,
@@ -944,21 +1174,24 @@ export function createInboxItemMut(
     content: string;
     project_id?: string | null;
     remind_at?: number | null;
-    notification_enabled?: boolean;
   },
   nowMs: number = Date.now()
 ): { snapshot: TrakrSnapshot; item: InboxItem } {
   if (!input.content.trim()) throw new DomainError('Write something before saving.');
+  const projectId = input.project_id || null;
+  if (projectId !== null) {
+    assertProjectEligible(snapshot.projects, projectId, 'link an Inbox item');
+  }
   const remindAt = input.remind_at ?? null;
-  const isOverdue = remindAt !== null && remindAt < nowMs;
+  if (remindAt !== null && (!Number.isFinite(remindAt) || remindAt < 0)) {
+    throw new DomainError('Reminder date/time is invalid.');
+  }
   const item: InboxItem = {
     id: generateId(),
     type: input.type,
     content: input.content.trim(),
-    project_id: input.project_id || null,
+    project_id: projectId,
     remind_at: remindAt,
-    notification_enabled: Boolean(input.notification_enabled && remindAt !== null),
-    notification_state: remindAt === null ? 'none' : isOverdue ? 'overdue' : 'scheduled',
     processing_status: InboxProcessingStatus.Unprocessed,
     converted_entity_type: null,
     converted_entity_id: null,
@@ -983,22 +1216,32 @@ export function updateInboxReminderMut(
   snapshot: TrakrSnapshot,
   itemId: string,
   remindAt: number | null,
-  notificationEnabled: boolean,
   nowMs: number = Date.now()
 ): TrakrSnapshot {
+  const existing = snapshot.inbox_items.find((i) => i.id === itemId && i.deleted_at === null);
+  if (!existing) throw new DomainError('Inbox item not found.');
+  if (remindAt !== null && (!Number.isFinite(remindAt) || remindAt < 0)) {
+    throw new DomainError('Reminder date/time is invalid.');
+  }
   return {
     ...snapshot,
-    inbox_items: snapshot.inbox_items.map((item) => {
-      if (item.id !== itemId) return item;
-      const isOverdue = remindAt !== null && remindAt < nowMs;
-      return {
-        ...item,
-        remind_at: remindAt,
-        notification_enabled: Boolean(notificationEnabled && remindAt !== null),
-        notification_state: remindAt === null ? 'none' : isOverdue ? 'overdue' : 'scheduled',
-        updated_at: nowMs,
-      };
-    }),
+    inbox_items: snapshot.inbox_items.map((item) =>
+      item.id === itemId ? { ...item, remind_at: remindAt, updated_at: nowMs } : item
+    ),
+    activity_records: [
+      makeActivity(
+        'inbox_item',
+        itemId,
+        'inbox_reminder_updated',
+        remindAt === null
+          ? `Cleared reminder time on "${existing.content.slice(0, 50)}"`
+          : `Updated reminder time on "${existing.content.slice(0, 50)}"`,
+        nowMs,
+        { remind_at: existing.remind_at },
+        { remind_at: remindAt }
+      ),
+      ...snapshot.activity_records,
+    ],
   };
 }
 
@@ -1007,6 +1250,9 @@ export function archiveInboxItemMut(
   itemId: string,
   nowMs: number = Date.now()
 ): TrakrSnapshot {
+  const existing = snapshot.inbox_items.find((i) => i.id === itemId && i.deleted_at === null);
+  if (!existing) throw new DomainError('Inbox item not found.');
+  if (existing.processing_status === InboxProcessingStatus.Archived) return snapshot;
   return {
     ...snapshot,
     inbox_items: snapshot.inbox_items.map((item) =>
@@ -1014,6 +1260,18 @@ export function archiveInboxItemMut(
         ? { ...item, processing_status: InboxProcessingStatus.Archived, updated_at: nowMs }
         : item
     ),
+    activity_records: [
+      makeActivity(
+        'inbox_item',
+        itemId,
+        'inbox_archived',
+        `Archived Inbox item "${existing.content.slice(0, 50)}"`,
+        nowMs,
+        { processing_status: existing.processing_status },
+        { processing_status: InboxProcessingStatus.Archived }
+      ),
+      ...snapshot.activity_records,
+    ],
   };
 }
 
@@ -1022,11 +1280,23 @@ export function deleteInboxItemMut(
   itemId: string,
   nowMs: number = Date.now()
 ): TrakrSnapshot {
+  const existing = snapshot.inbox_items.find((i) => i.id === itemId && i.deleted_at === null);
+  if (!existing) throw new DomainError('Inbox item not found.');
   return {
     ...snapshot,
     inbox_items: snapshot.inbox_items.map((item) =>
       item.id === itemId ? { ...item, deleted_at: nowMs, updated_at: nowMs } : item
     ),
+    activity_records: [
+      makeActivity(
+        'inbox_item',
+        itemId,
+        'inbox_deleted',
+        `Deleted Inbox item "${existing.content.slice(0, 50)}"`,
+        nowMs
+      ),
+      ...snapshot.activity_records,
+    ],
   };
 }
 
@@ -1042,9 +1312,17 @@ export function convertInboxToTaskMut(
 ): { snapshot: TrakrSnapshot; task: Task; alreadyConverted?: boolean } {
   const item = snapshot.inbox_items.find((i) => i.id === itemId && i.deleted_at === null);
   if (!item) throw new DomainError('Inbox item not found.');
-  if (item.processing_status === InboxProcessingStatus.Converted && item.converted_entity_type === 'task' && item.converted_entity_id) {
-    const existingTask = snapshot.tasks.find((t) => t.id === item.converted_entity_id);
-    if (existingTask) return { snapshot, task: existingTask, alreadyConverted: true };
+  if (item.processing_status === InboxProcessingStatus.Archived) {
+    throw new DomainError('Archived Inbox items cannot be converted to tasks.');
+  }
+  if (item.processing_status === InboxProcessingStatus.Converted) {
+    if (item.converted_entity_type === 'task' && item.converted_entity_id) {
+      const existingTask = snapshot.tasks.find(
+        (t) => t.id === item.converted_entity_id && t.deleted_at === null
+      );
+      if (existingTask) return { snapshot, task: existingTask, alreadyConverted: true };
+    }
+    throw new DomainError('This Inbox item was already converted, and its linked item is no longer available.');
   }
 
   const created = createTaskMut(
@@ -1095,9 +1373,15 @@ export function convertInboxToProjectMut(
 ): { snapshot: TrakrSnapshot; project: Project; alreadyConverted?: boolean } {
   const item = snapshot.inbox_items.find((i) => i.id === itemId && i.deleted_at === null);
   if (!item) throw new DomainError('Inbox item not found.');
-  if (item.processing_status === InboxProcessingStatus.Converted && item.converted_entity_type === 'project' && item.converted_entity_id) {
-    const existingProject = snapshot.projects.find((p) => p.id === item.converted_entity_id);
-    if (existingProject) return { snapshot, project: existingProject, alreadyConverted: true };
+  if (item.processing_status === InboxProcessingStatus.Archived) {
+    throw new DomainError('Archived Inbox items cannot be converted to projects.');
+  }
+  if (item.processing_status === InboxProcessingStatus.Converted) {
+    if (item.converted_entity_type === 'project' && item.converted_entity_id) {
+      const existingProject = snapshot.projects.find((p) => p.id === item.converted_entity_id);
+      if (existingProject) return { snapshot, project: existingProject, alreadyConverted: true };
+    }
+    throw new DomainError('This Inbox item was already converted, and its linked item is no longer available.');
   }
 
   const created = createProjectMut(

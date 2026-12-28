@@ -11,11 +11,25 @@ const DB_NAME = 'trakr_local_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'kv';
 const SNAPSHOT_KEY = 'snapshot_v1';
+export const SYNC_CHANNEL_NAME = 'trakr_sync_v1';
+
+export interface LoadedSnapshotMeta {
+  snapshot: TrakrSnapshot;
+  revision: number;
+  migrated: boolean;
+}
+
+export interface SyncMessage {
+  type: 'snapshot_updated';
+  revision: number;
+  updated_at: number;
+  tabId: string;
+}
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
-      reject(new Error('IndexedDB is unavailable in this browser.'));
+      reject(new Error('IndexedDB is unavailable in this browser. Trakr requires IndexedDB to store your data safely.'));
       return;
     }
     const req = indexedDB.open(DB_NAME, DB_VERSION);
@@ -27,69 +41,66 @@ function openDb(): Promise<IDBDatabase> {
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new Error('Failed to open local database.'));
+    req.onblocked = () =>
+      reject(new Error('Local database upgrade is blocked by another open tab. Close other Trakr tabs and retry.'));
   });
 }
 
 /**
  * Loads the persisted snapshot from IndexedDB (running non-destructive forward migrations if needed).
- * Throws if the stored data uses a newer unsupported schema version so data is never silently reset.
+ * Never falls back to localStorage and never silently returns empty data when IndexedDB fails or data is corrupt.
  */
-export async function loadSnapshot(): Promise<TrakrSnapshot> {
+export async function loadSnapshotWithMeta(): Promise<LoadedSnapshotMeta> {
+  const db = await openDb();
   let rawResult: unknown = undefined;
-  let idbSucceeded = false;
-
   try {
-    const db = await openDb();
     rawResult = await new Promise<unknown>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readonly');
       const store = tx.objectStore(STORE_NAME);
       const req = store.get(SNAPSHOT_KEY);
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error ?? new Error('Failed to read local database.'));
+      tx.onabort = () => reject(tx.error ?? new Error('Database read transaction was aborted.'));
     });
+  } finally {
     db.close();
-    idbSucceeded = true;
-  } catch (err) {
-    // Fallback for restricted private modes where IDB may throw
-    try {
-      const raw = localStorage.getItem(SNAPSHOT_KEY);
-      if (raw) {
-        rawResult = JSON.parse(raw);
-      } else {
-        return createEmptySnapshot();
-      }
-    } catch {
-      throw err instanceof Error ? err : new Error('Unable to access local storage.');
-    }
   }
 
   if (rawResult === undefined || rawResult === null) {
-    if (idbSucceeded) {
-      return createEmptySnapshot();
-    }
-    return createEmptySnapshot();
+    return {
+      snapshot: createEmptySnapshot(),
+      revision: 0,
+      migrated: false,
+    };
   }
 
-  // Intentionally outside the IDB catch block so future-schema errors surface loudly
-  const { snapshot, migrated } = unwrapAndMigrateStoredData(rawResult);
+  const { snapshot, revision, migrated } = unwrapAndMigrateStoredData(rawResult);
   if (migrated) {
-    try {
-      await saveSnapshotAtomic(snapshot);
-    } catch {
-      // Keep migrated in-memory snapshot usable even if opportunistic re-write fails
-    }
+    const nextRevision = revision + 1;
+    await saveSnapshotAtomic(snapshot, nextRevision);
+    return { snapshot, revision: nextRevision, migrated: true };
   }
-  return snapshot;
+  return { snapshot, revision, migrated: false };
+}
+
+export async function loadSnapshot(): Promise<TrakrSnapshot> {
+  const res = await loadSnapshotWithMeta();
+  return res.snapshot;
 }
 
 /**
  * Writes the entire versioned snapshot envelope in a single atomic IndexedDB readwrite transaction.
  * Only resolves once `tx.oncomplete` fires (durable persistence confirmation).
+ * Never falls back to localStorage.
  */
-export async function saveSnapshotAtomic(snapshot: TrakrSnapshot): Promise<void> {
-  const envelope = wrapSnapshotEnvelope(snapshot);
+export async function saveSnapshotAtomic(
+  snapshot: TrakrSnapshot,
+  revision: number = 0
+): Promise<void> {
+  const nowMs = Date.now();
+  const envelope = wrapSnapshotEnvelope(snapshot, nowMs, revision);
+  const db = await openDb();
   try {
-    const db = await openDb();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
@@ -98,13 +109,26 @@ export async function saveSnapshotAtomic(snapshot: TrakrSnapshot): Promise<void>
       tx.onerror = () => reject(tx.error ?? new Error('Database transaction failed.'));
       tx.onabort = () => reject(tx.error ?? new Error('Database transaction was aborted.'));
     });
+  } finally {
     db.close();
-  } catch (err) {
-    try {
-      localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(envelope));
-    } catch {
-      throw err instanceof Error ? err : new Error('Failed to save changes locally.');
-    }
+  }
+}
+
+/**
+ * Requests durable persistent storage from the browser (fails gracefully if unsupported).
+ */
+export async function requestPersistentStorage(): Promise<boolean | null> {
+  if (typeof navigator === 'undefined' || !navigator.storage?.persist) {
+    return null;
+  }
+  try {
+    const already = navigator.storage.persisted
+      ? await navigator.storage.persisted()
+      : false;
+    if (already) return true;
+    return await navigator.storage.persist();
+  } catch {
+    return null;
   }
 }
 
@@ -121,6 +145,7 @@ export function generateId(): string {
 
 /**
  * Trigger a browser file download for the exported JSON backup.
+ * Delays revoking the object URL so mobile/Safari browsers finish initiating the download.
  */
 export function downloadJsonFile(filename: string, content: string): void {
   const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
@@ -131,5 +156,7 @@ export function downloadJsonFile(filename: string, content: string): void {
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 1000);
 }

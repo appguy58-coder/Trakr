@@ -5,9 +5,9 @@ import {
   InboxProcessingStatus,
   type Milestone,
   type Project,
-  ProjectStatus,
   type Task,
 } from '../../domain/types';
+import { isProjectEligibleForNewWork } from '../../domain/rules';
 import {
   formatDateTime,
   formatInboxType,
@@ -15,6 +15,7 @@ import {
   toDatetimeLocalValue,
 } from '../../utils/format';
 import { Modal } from '../ui/Modal';
+import { ConfirmModal } from '../ui/ConfirmModal';
 
 interface InboxScreenProps {
   items: InboxItem[];
@@ -30,14 +31,14 @@ interface InboxScreenProps {
   onConvertToTask: (
     itemId: string,
     opts: { project_id: string; milestone_id?: string | null; scheduled_at?: string | null }
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   onConvertToProject: (
     itemId: string,
     opts: { name: string; desired_outcome: string }
-  ) => Promise<void>;
-  onUpdateReminder: (itemId: string, remindAt: number | null, enabled: boolean) => Promise<void>;
-  onArchiveItem: (itemId: string) => Promise<void>;
-  onDeleteItem: (itemId: string) => Promise<void>;
+  ) => Promise<boolean>;
+  onUpdateReminder: (itemId: string, remindAt: number | null) => Promise<boolean>;
+  onArchiveItem: (itemId: string) => Promise<boolean>;
+  onDeleteItem: (itemId: string) => Promise<boolean>;
 }
 
 type InboxFilter = 'all' | 'idea' | 'task' | 'proposal' | 'reminder';
@@ -62,6 +63,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
   const [filter, setFilter] = useState<InboxFilter>('all');
   const [showProcessed, setShowProcessed] = useState(false);
   const [missingReminderNotice, setMissingReminderNotice] = useState(false);
+  const [missingEntityNotice, setMissingEntityNotice] = useState<string | null>(null);
   const cardRefs = useRef<Map<string, HTMLElement>>(new Map());
 
   // Dialog state
@@ -77,11 +79,13 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
 
   const [scheduleModalItem, setScheduleModalItem] = useState<InboxItem | null>(null);
   const [reminderDraft, setReminderDraft] = useState('');
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
 
   const [moreItem, setMoreItem] = useState<InboxItem | null>(null);
+  const [pendingDeleteItem, setPendingDeleteItem] = useState<InboxItem | null>(null);
 
   const nowMs = Date.now();
-  const activeProjects = projects.filter((p) => p.status !== ProjectStatus.Archived);
+  const eligibleProjects = projects.filter(isProjectEligibleForNewWork);
 
   const liveItems = useMemo(
     () => items.filter((i) => i.deleted_at === null),
@@ -128,7 +132,11 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
 
   const openConvertToTask = (item: InboxItem) => {
     setModalError(null);
-    setTargetProjectId(item.project_id || activeProjects[0]?.id || '');
+    const preferredEligible =
+      item.project_id && eligibleProjects.some((p) => p.id === item.project_id)
+        ? item.project_id
+        : eligibleProjects[0]?.id ?? '';
+    setTargetProjectId(preferredEligible);
     setTargetMilestoneId('');
     setTargetSchedule('');
     setTaskModalItem(item);
@@ -142,17 +150,26 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
   };
 
   const openScheduleModal = (item: InboxItem) => {
+    setScheduleError(null);
     setReminderDraft(toDatetimeLocalValue(item.remind_at));
     setScheduleModalItem(item);
   };
 
   const openConvertedResult = (item: InboxItem) => {
+    setMissingEntityNotice(null);
     if (item.converted_entity_type === 'project' && item.converted_entity_id) {
-      onOpenProject(item.converted_entity_id);
+      const convertedProj = projects.find((p) => p.id === item.converted_entity_id);
+      if (convertedProj) {
+        onOpenProject(convertedProj.id);
+      } else {
+        setMissingEntityNotice('That converted project is no longer available.');
+      }
     } else if (item.converted_entity_type === 'task' && item.converted_entity_id) {
       const convertedTask = tasks.find((t) => t.id === item.converted_entity_id && t.deleted_at === null);
       if (convertedTask) {
         onOpenTask(convertedTask.project_id, convertedTask.id);
+      } else {
+        setMissingEntityNotice('That converted task was deleted.');
       }
     }
   };
@@ -240,6 +257,22 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
         </div>
       )}
 
+      {missingEntityNotice && (
+        <div
+          role="status"
+          className="mb-4 flex items-center justify-between gap-3 rounded-[20px] bg-[#1D1D21] px-4 py-3 text-sm text-[#D5A76C]"
+        >
+          <span>{missingEntityNotice}</span>
+          <button
+            type="button"
+            onClick={() => setMissingEntityNotice(null)}
+            className="min-h-[44px] shrink-0 rounded-full bg-[#2A2A30] px-4 text-xs font-semibold text-[#F2F1EE]"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {filtered.length === 0 ? (
         <div key={`empty-${filter}-${String(showProcessed)}`} className="motion-fade-up rounded-[28px] bg-[#1D1D21] p-8 text-center">
           <p className="font-display text-lg text-[#F2F1EE]">
@@ -300,7 +333,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
                 </h2>
                 <p className="mt-1 text-sm text-[#9A9AA2]">
                   {item.remind_at
-                    ? `${isOverdue ? 'Due' : 'Remind'} ${formatDateTime(item.remind_at)}`
+                    ? `${isOverdue ? 'Due' : 'Reminder time'} ${formatDateTime(item.remind_at)} · saved for future Android app`
                     : `Captured ${formatRelativeDate(item.created_at)}`}
                 </p>
 
@@ -368,16 +401,16 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
         onClose={() => setTaskModalItem(null)}
       >
         <div className="space-y-4 text-sm">
-          {activeProjects.length === 0 ? (
+          {eligibleProjects.length === 0 ? (
             <p className="text-[#9A9AA2]">
-              Create a project first before converting this capture into a task.
+              Create or reopen an Active, Planned, or Paused project first before converting this capture into a task.
             </p>
           ) : (
             <>
               <p className="rounded-[18px] bg-[#121214] p-3.5 text-[#F2F1EE]">
                 {taskModalItem?.content}
               </p>
-              {modalError && <p className="text-[#CE7772]">{modalError}</p>}
+              {modalError && <p className="text-[#E08E89]">{modalError}</p>}
               <div>
                 <label htmlFor="conv-proj" className="mb-1.5 block font-semibold">
                   Project
@@ -391,7 +424,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
                   }}
                   className="min-h-[48px] w-full rounded-[18px] border border-[#6A6A74] bg-[#18181B] px-4 text-[#F2F1EE]"
                 >
-                  {activeProjects.map((p) => (
+                  {eligibleProjects.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
                     </option>
@@ -435,12 +468,16 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
                 onClick={async () => {
                   if (!taskModalItem || !targetProjectId) return;
                   try {
-                    await onConvertToTask(taskModalItem.id, {
+                    const ok = await onConvertToTask(taskModalItem.id, {
                       project_id: targetProjectId,
                       milestone_id: targetMilestoneId || null,
                       scheduled_at: targetSchedule || null,
                     });
-                    setTaskModalItem(null);
+                    if (ok) {
+                      setTaskModalItem(null);
+                    } else {
+                      setModalError('Could not save locally. Please retry.');
+                    }
                   } catch (err) {
                     setModalError(err instanceof Error ? err.message : 'Conversion failed.');
                   }
@@ -465,7 +502,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
             This creates a <strong className="text-[#F2F1EE]">Planned</strong> project with no
             attention role. Activate it explicitly when you are ready to focus on it.
           </p>
-          {modalError && <p className="text-[#CE7772]">{modalError}</p>}
+          {modalError && <p className="text-[#E08E89]">{modalError}</p>}
           <div>
             <label htmlFor="prop-name" className="mb-1.5 block font-semibold">
               Project name
@@ -500,11 +537,15 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
                 return;
               }
               try {
-                await onConvertToProject(projectModalItem.id, {
+                const ok = await onConvertToProject(projectModalItem.id, {
                   name: proposalName.trim() || projectModalItem.content,
                   desired_outcome: proposalOutcome.trim(),
                 });
-                setProjectModalItem(null);
+                if (ok) {
+                  setProjectModalItem(null);
+                } else {
+                  setModalError('Could not save locally. Please retry.');
+                }
               } catch (err) {
                 setModalError(err instanceof Error ? err.message : 'Unable to create project.');
               }
@@ -519,13 +560,17 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
       {/* Schedule Reminder Modal */}
       <Modal
         open={Boolean(scheduleModalItem)}
-        title="Schedule reminder"
+        title="Reminder time"
         onClose={() => setScheduleModalItem(null)}
       >
         <div className="space-y-4 text-sm">
           <p className="rounded-[18px] bg-[#121214] p-3.5 text-[#F2F1EE]">
             {scheduleModalItem?.content}
           </p>
+          <p className="text-xs text-[#9A9AA2]">
+            Saved locally for the future Android app. Overdue reminders are highlighted in Inbox.
+          </p>
+          {scheduleError && <p className="text-[#E08E89]">{scheduleError}</p>}
           <input
             type="datetime-local"
             aria-label="Reminder date and time"
@@ -538,16 +583,20 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
             onClick={async () => {
               if (!scheduleModalItem) return;
               const ts = reminderDraft ? new Date(reminderDraft).getTime() : null;
-              await onUpdateReminder(
-                scheduleModalItem.id,
-                ts && !Number.isNaN(ts) ? ts : null,
-                Boolean(ts)
-              );
-              setScheduleModalItem(null);
+              if (reminderDraft && (ts === null || Number.isNaN(ts))) {
+                setScheduleError('Enter a valid date and time.');
+                return;
+              }
+              const ok = await onUpdateReminder(scheduleModalItem.id, ts);
+              if (ok) {
+                setScheduleModalItem(null);
+              } else {
+                setScheduleError('Could not save locally. Please retry.');
+              }
             }}
             className="min-h-[50px] w-full rounded-full bg-[#FA4A21] font-bold text-[#111111]"
           >
-            Save schedule
+            Save reminder time
           </button>
         </div>
       </Modal>
@@ -595,8 +644,8 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
                   type="button"
                   onClick={async () => {
                     const id = moreItem.id;
-                    setMoreItem(null);
-                    await onArchiveItem(id);
+                    const ok = await onArchiveItem(id);
+                    if (ok) setMoreItem(null);
                   }}
                   className="min-h-[48px] w-full rounded-full bg-[#2A2A30] px-5 font-semibold text-[#D5A76C]"
                 >
@@ -606,12 +655,10 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
             )}
             <button
               type="button"
-              onClick={async () => {
-                const ok = window.confirm('Delete this Inbox item?');
-                if (!ok) return;
-                const id = moreItem.id;
+              onClick={() => {
+                const it = moreItem;
                 setMoreItem(null);
-                await onDeleteItem(id);
+                setPendingDeleteItem(it);
               }}
               className="min-h-[48px] w-full rounded-full bg-[#2A2A30] px-5 font-semibold text-[#E08E89]"
             >
@@ -620,6 +667,22 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
           </div>
         )}
       </Modal>
+
+      <ConfirmModal
+        open={Boolean(pendingDeleteItem)}
+        title="Delete Inbox item?"
+        message="This removes the item from your Inbox view while keeping its audit record in backups."
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        destructive
+        onCancel={() => setPendingDeleteItem(null)}
+        onConfirm={async () => {
+          if (!pendingDeleteItem) return;
+          const id = pendingDeleteItem.id;
+          setPendingDeleteItem(null);
+          await onDeleteItem(id);
+        }}
+      />
     </div>
   );
 };

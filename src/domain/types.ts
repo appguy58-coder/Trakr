@@ -57,6 +57,7 @@ export interface Project {
   priority: Priority;
   status: ProjectStatus;
   attention_role: AttentionRole;
+  attention_slot: 1 | 2 | null; // Stable Home slot for Secondary projects (1 = violet, 2 = lime)
   start_date: string | null; // YYYY-MM-DD
   deadline: string | null; // YYYY-MM-DD
   next_action_task_id: string | null;
@@ -105,9 +106,7 @@ export interface InboxItem {
   type: InboxItemType;
   content: string;
   project_id: string | null; // optional project association during capture
-  remind_at: number | null; // UTC epoch ms
-  notification_enabled: boolean;
-  notification_state: 'none' | 'scheduled' | 'shown' | 'overdue' | 'denied';
+  remind_at: number | null; // UTC epoch ms (saved for future Android app; shown in Inbox)
   processing_status: InboxProcessingStatus;
   converted_entity_type: ConvertedEntityType | null;
   converted_entity_id: string | null;
@@ -151,7 +150,7 @@ export interface BackupPayload {
 }
 
 export const CURRENT_FORMAT_VERSION = 1;
-export const CURRENT_SCHEMA_VERSION = 1;
+export const CURRENT_SCHEMA_VERSION = 2;
 export const DEFAULT_WEEKLY_TARGET = 6;
 export const MIN_WEEKLY_TARGET = 1;
 export const MAX_WEEKLY_TARGET = 50;

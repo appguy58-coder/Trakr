@@ -1,0 +1,198 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile isolated under users/{userId}/private/profile.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "email", "createdAt", "updatedAt"]
+    },
+    "SyncMeta": {
+      "title": "SyncMeta",
+      "description": "Lightweight sync coordination sentinel for cross-device delta pulls.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "schemaVersion": { "type": "integer" },
+        "deviceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientUpdatedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "schemaVersion", "deviceId", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "ProjectDoc": {
+      "title": "ProjectDoc",
+      "description": "Trakr project record stored per user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "desired_outcome": { "type": "string", "maxLength": 500 },
+        "priority": { "type": "string", "enum": ["critical", "high", "medium", "low"] },
+        "status": { "type": "string", "enum": ["active", "planned", "paused", "completed", "archived"] },
+        "attention_role": { "type": "string", "enum": ["main", "secondary", "none"] },
+        "attention_slot": { "type": "integer" },
+        "start_date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "deadline": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "next_action_task_id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "notes": { "type": "string", "maxLength": 10000 },
+        "clientCreatedAt": { "type": "integer" },
+        "clientUpdatedAt": { "type": "integer" },
+        "completed_at": { "type": "integer" },
+        "archived_at": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "name", "desired_outcome", "priority", "status", "attention_role", "clientCreatedAt", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "MilestoneDoc": {
+      "title": "MilestoneDoc",
+      "description": "Trakr milestone belonging to a project.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "project_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "completion_criteria": { "type": "string", "maxLength": 1000 },
+        "target_date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "sort_order": { "type": "integer" },
+        "status": { "type": "string", "enum": ["not_started", "in_progress", "completed"] },
+        "clientCreatedAt": { "type": "integer" },
+        "clientUpdatedAt": { "type": "integer" },
+        "completed_at": { "type": "integer" },
+        "deleted_at": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "project_id", "name", "sort_order", "status", "clientCreatedAt", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "TaskDoc": {
+      "title": "TaskDoc",
+      "description": "Trakr task belonging to a project and optionally a milestone.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "project_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "milestone_id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "priority": { "type": "string", "enum": ["critical", "high", "medium", "low"] },
+        "status": { "type": "string", "enum": ["todo", "in_progress", "completed", "cancelled"] },
+        "sort_order": { "type": "integer" },
+        "scheduled_at": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "due_at": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "notes": { "type": "string", "maxLength": 10000 },
+        "clientCreatedAt": { "type": "integer" },
+        "clientUpdatedAt": { "type": "integer" },
+        "completed_at": { "type": "integer" },
+        "deleted_at": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "project_id", "title", "priority", "status", "sort_order", "clientCreatedAt", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "InboxItemDoc": {
+      "title": "InboxItemDoc",
+      "description": "Captured Inbox item stored per user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["idea", "task", "proposal", "reminder"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "project_id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "remind_at": { "type": "integer" },
+        "processing_status": { "type": "string", "enum": ["unprocessed", "converted", "archived"] },
+        "converted_entity_type": { "type": "string", "enum": ["task", "project"] },
+        "converted_entity_id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "clientCreatedAt": { "type": "integer" },
+        "clientUpdatedAt": { "type": "integer" },
+        "deleted_at": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "type", "content", "processing_status", "clientCreatedAt", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "ActivityRecordDoc": {
+      "title": "ActivityRecordDoc",
+      "description": "Immutable audit/history entry stored per user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entity_type": { "type": "string", "enum": ["project", "milestone", "task", "inbox_item", "preference"] },
+        "entity_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "event_type": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "before_data": { "type": "object" },
+        "after_data": { "type": "object" },
+        "clientCreatedAt": { "type": "integer" },
+        "clientUpdatedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "entity_type", "entity_id", "event_type", "summary", "clientCreatedAt", "clientUpdatedAt", "createdAt", "updatedAt"]
+    },
+    "PreferenceDoc": {
+      "title": "PreferenceDoc",
+      "description": "User preference key/value record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "key": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "value": { "type": "string", "maxLength": 200 },
+        "clientUpdatedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "key", "value", "clientUpdatedAt", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/profile": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only private profile containing email and display details."
+    },
+    "/users/{userId}/sync/meta": {
+      "schema": { "$ref": "#/entities/SyncMeta" },
+      "description": "Lightweight sync coordination sentinel updated atomically with sync batches."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/ProjectDoc" },
+      "description": "User-owned Trakr projects."
+    },
+    "/users/{userId}/milestones/{milestoneId}": {
+      "schema": { "$ref": "#/entities/MilestoneDoc" },
+      "description": "User-owned Trakr milestones linked to an existing project."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/TaskDoc" },
+      "description": "User-owned Trakr tasks linked to an existing project."
+    },
+    "/users/{userId}/inboxItems/{itemId}": {
+      "schema": { "$ref": "#/entities/InboxItemDoc" },
+      "description": "User-owned Quick Capture / Inbox items."
+    },
+    "/users/{userId}/activityRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/ActivityRecordDoc" },
+      "description": "User-owned immutable activity/history records."
+    },
+    "/users/{userId}/preferences/{prefKey}": {
+      "schema": { "$ref": "#/entities/PreferenceDoc" },
+      "description": "User-owned preferences (weekly target, onboarding flag, etc.)."
+    }
+  }
+}

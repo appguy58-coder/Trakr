@@ -2,10 +2,10 @@ import React, { useEffect, useState } from 'react';
 import {
   type OpenTaskResolution,
   type Project,
-  ProjectStatus,
   type Task,
 } from '../../domain/types';
 import { isTaskOpen } from '../../domain/progress';
+import { isProjectEligibleForNewWork } from '../../domain/rules';
 import { Modal } from './Modal';
 
 interface CompleteProjectModalProps {
@@ -14,7 +14,7 @@ interface CompleteProjectModalProps {
   allProjects: Project[];
   tasks: Task[];
   onClose: () => void;
-  onConfirm: (resolutions: Record<string, OpenTaskResolution>) => Promise<void>;
+  onConfirm: (resolutions: Record<string, OpenTaskResolution>) => Promise<boolean>;
 }
 
 export const CompleteProjectModal: React.FC<CompleteProjectModalProps> = ({
@@ -27,7 +27,7 @@ export const CompleteProjectModal: React.FC<CompleteProjectModalProps> = ({
 }) => {
   const openTasks = tasks.filter((t) => t.project_id === project.id && isTaskOpen(t));
   const otherProjects = allProjects.filter(
-    (p) => p.id !== project.id && p.status !== ProjectStatus.Archived
+    (p) => p.id !== project.id && isProjectEligibleForNewWork(p)
   );
 
   const [resolutions, setResolutions] = useState<Record<string, OpenTaskResolution>>({});
@@ -51,8 +51,8 @@ export const CompleteProjectModal: React.FC<CompleteProjectModalProps> = ({
   const handleConfirm = async () => {
     setSubmitting(true);
     try {
-      await onConfirm(resolutions);
-      onClose();
+      const ok = await onConfirm(resolutions);
+      if (ok) onClose();
     } finally {
       setSubmitting(false);
     }

@@ -1,29 +1,26 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   InboxItemType,
   type Project,
-  ProjectStatus,
 } from '../../domain/types';
-import {
-  getNotificationPermissionState,
-  requestNotificationPermission,
-} from '../../utils/pwa';
+import { isProjectEligibleForNewWork } from '../../domain/rules';
 import { Modal } from '../ui/Modal';
+import { ConfirmModal } from '../ui/ConfirmModal';
 
 interface QuickCaptureScreenProps {
   projects: Project[];
   onClose: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
   onSaveToInbox: (input: {
     type: InboxItemType;
     content: string;
     project_id: string | null;
     remind_at: number | null;
-    notification_enabled: boolean;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   onSaveDirectTask: (input: {
     project_id: string;
     title: string;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
 }
 
 const CAPTURE_TYPES: { id: InboxItemType; label: string }[] = [
@@ -36,6 +33,7 @@ const CAPTURE_TYPES: { id: InboxItemType; label: string }[] = [
 export const QuickCaptureScreen: React.FC<QuickCaptureScreenProps> = ({
   projects,
   onClose,
+  onDirtyChange,
   onSaveToInbox,
   onSaveDirectTask,
 }) => {
@@ -45,40 +43,25 @@ export const QuickCaptureScreen: React.FC<QuickCaptureScreenProps> = ({
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
   const [directToProject, setDirectToProject] = useState(false);
   const [showProjectPicker, setShowProjectPicker] = useState(false);
-  const [notifyEnabled, setNotifyEnabled] = useState(false);
-  const [permMessage, setPermMessage] = useState<string | null>(null);
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const selectableProjects = projects.filter((p) => p.status !== ProjectStatus.Archived);
+  const selectableProjects = projects.filter(isProjectEligibleForNewWork);
   const selectedProject = selectableProjects.find((p) => p.id === selectedProjectId) ?? null;
+  const isDirty = Boolean(content.trim() || remindAtLocal);
 
-  const handleToggleNotify = async () => {
-    if (!notifyEnabled) {
-      const state = getNotificationPermissionState();
-      if (state === 'unsupported') {
-        setPermMessage('Browser notifications are unavailable here. Overdue reminders still appear in Inbox.');
-        setNotifyEnabled(false);
-        return;
-      }
-      if (state === 'denied') {
-        setPermMessage('Notifications are blocked in browser settings. Reminders will appear in Inbox instead.');
-        setNotifyEnabled(false);
-        return;
-      }
-      if (state === 'supported-default') {
-        const res = await requestNotificationPermission();
-        if (res !== 'granted') {
-          setPermMessage('Notifications were not enabled. Reminders will appear in Inbox instead.');
-          setNotifyEnabled(false);
-          return;
-        }
-      }
-      setPermMessage(null);
-      setNotifyEnabled(true);
-    } else {
-      setNotifyEnabled(false);
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
+
+  const handleCloseClick = () => {
+    if (isDirty) {
+      setShowDiscardConfirm(true);
+      return;
     }
+    onClose();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -90,22 +73,33 @@ export const QuickCaptureScreen: React.FC<QuickCaptureScreenProps> = ({
     setError(null);
     setSubmitting(true);
     try {
+      let ok = false;
       if (type === InboxItemType.Task && directToProject && selectedProject) {
-        await onSaveDirectTask({
+        ok = await onSaveDirectTask({
           project_id: selectedProject.id,
           title: content.trim(),
         });
       } else {
         const remindTs = remindAtLocal ? new Date(remindAtLocal).getTime() : null;
-        await onSaveToInbox({
+        if (remindAtLocal && (remindTs === null || Number.isNaN(remindTs))) {
+          setError('Enter a valid reminder date and time.');
+          setSubmitting(false);
+          return;
+        }
+        ok = await onSaveToInbox({
           type,
           content: content.trim(),
           project_id: selectedProject ? selectedProject.id : null,
-          remind_at: remindTs && !Number.isNaN(remindTs) ? remindTs : null,
-          notification_enabled: notifyEnabled && Boolean(remindTs),
+          remind_at: remindTs,
         });
       }
-      onClose();
+      if (ok) {
+        onDirtyChange?.(false);
+        onClose();
+      } else {
+        setError('Could not save locally. Your note is still here — please retry.');
+        setSubmitting(false);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save capture.');
       setSubmitting(false);
@@ -118,7 +112,7 @@ export const QuickCaptureScreen: React.FC<QuickCaptureScreenProps> = ({
         <h1 className="font-display text-3xl tracking-tight text-[#F2F1EE]">Capture</h1>
         <button
           type="button"
-          onClick={onClose}
+          onClick={handleCloseClick}
           className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E]"
         >
           Close
@@ -152,13 +146,13 @@ export const QuickCaptureScreen: React.FC<QuickCaptureScreenProps> = ({
         {error && (
           <div
             role="alert"
-            className="rounded-[20px] border border-[#CE7772]/60 bg-[#CE7772]/15 px-4 py-3 text-sm font-medium text-[#F2F1EE]"
+            className="rounded-[20px] border border-[#E08E89]/60 bg-[#E08E89]/15 px-4 py-3 text-sm font-medium text-[#F2F1EE]"
           >
             {error}
           </div>
         )}
 
-        {/* Orange-framed main capture card matching Quick Capture mockup */}
+        {/* Orange-framed main capture card */}
         <section className="rounded-[28px] bg-[#FA4A21] p-5 text-[#111111]">
           <label htmlFor="capture-text" className="mb-2.5 block text-sm font-bold text-[#111111]">
             What is on your mind?
@@ -174,16 +168,16 @@ export const QuickCaptureScreen: React.FC<QuickCaptureScreenProps> = ({
           />
         </section>
 
-        {/* Reminder date/time card */}
+        {/* Reminder date/time card (stored for future Android app; no web notifications) */}
         {type === InboxItemType.Reminder && (
           <section className="motion-fade-up space-y-3 rounded-[28px] bg-[#1D1D21] p-5">
             <div>
-              <h2 className="font-display text-lg text-[#F2F1EE]">Remind me</h2>
+              <h2 className="font-display text-lg text-[#F2F1EE]">Reminder time</h2>
               <label
                 htmlFor="capture-remind-at"
                 className="mt-1 block text-xs text-[#9A9AA2]"
               >
-                Date and time (optional)
+                Saved for the future Android app — overdue reminders appear in Inbox.
               </label>
             </div>
             <input
@@ -193,22 +187,6 @@ export const QuickCaptureScreen: React.FC<QuickCaptureScreenProps> = ({
               onChange={(e) => setRemindAtLocal(e.target.value)}
               className="min-h-[50px] w-full rounded-[18px] border border-[#6A6A74] bg-[#18181B] px-4 text-sm text-[#F2F1EE]"
             />
-            {remindAtLocal && (
-              <div className="flex items-center justify-between gap-3 pt-1">
-                <span className="text-sm text-[#D6D6DB]">Send browser notification</span>
-                <button
-                  type="button"
-                  onClick={handleToggleNotify}
-                  aria-pressed={notifyEnabled}
-                  className={`min-h-[40px] rounded-full px-5 text-xs font-bold ${
-                    notifyEnabled ? 'bg-[#F2F1EE] text-[#111111]' : 'bg-[#2A2A30] text-[#F2F1EE]'
-                  }`}
-                >
-                  {notifyEnabled ? 'On' : 'Off'}
-                </button>
-              </div>
-            )}
-            {permMessage && <p className="text-xs text-[#D5A76C]">{permMessage}</p>}
           </section>
         )}
 
@@ -296,6 +274,20 @@ export const QuickCaptureScreen: React.FC<QuickCaptureScreenProps> = ({
           ))}
         </div>
       </Modal>
+
+      <ConfirmModal
+        open={showDiscardConfirm}
+        title="Discard capture?"
+        message="You have unsaved text in this capture. Close without saving?"
+        confirmLabel="Discard"
+        destructive
+        onCancel={() => setShowDiscardConfirm(false)}
+        onConfirm={() => {
+          setShowDiscardConfirm(false);
+          onDirtyChange?.(false);
+          onClose();
+        }}
+      />
     </div>
   );
 };

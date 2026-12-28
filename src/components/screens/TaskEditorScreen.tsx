@@ -1,13 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   type Milestone,
   Priority,
   type Project,
-  ProjectStatus,
   type Task,
   TaskStatus,
 } from '../../domain/types';
+import { isProjectEligibleForNewWork } from '../../domain/rules';
 import { formatPriority, formatTaskStatus } from '../../utils/format';
+import { ConfirmModal } from '../ui/ConfirmModal';
 
 interface TaskEditorScreenProps {
   mode: 'create' | 'edit';
@@ -20,6 +21,7 @@ interface TaskEditorScreenProps {
   orderIndex?: number;
   totalInGroup?: number;
   onCancel: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
   onSave: (data: {
     project_id: string;
     milestone_id: string | null;
@@ -31,9 +33,9 @@ interface TaskEditorScreenProps {
     due_at: string | null;
     notes: string | null;
     setAsNextAction: boolean;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
   onReorder?: (direction: 'up' | 'down') => Promise<void>;
-  onDelete?: () => Promise<void>;
+  onDelete?: () => Promise<boolean>;
 }
 
 const TASK_STATUSES = [
@@ -55,6 +57,7 @@ export const TaskEditorScreen: React.FC<TaskEditorScreenProps> = ({
   orderIndex = 0,
   totalInGroup = 0,
   onCancel,
+  onDirtyChange,
   onSave,
   onReorder,
   onDelete,
@@ -71,15 +74,44 @@ export const TaskEditorScreen: React.FC<TaskEditorScreenProps> = ({
   const [isNextAction, setIsNextAction] = useState(isCurrentNextAction);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   const availableProjects = projects.filter(
-    (p) => p.status !== ProjectStatus.Archived || p.id === projectId
+    (p) => isProjectEligibleForNewWork(p) || p.id === (task?.project_id ?? initialProjectId)
   );
   const availableMilestones = milestones
     .filter((m) => m.project_id === projectId && m.deleted_at === null)
     .sort((a, b) => a.sort_order - b.sort_order || a.created_at - b.created_at);
 
   const canBeNextAction = status === TaskStatus.Todo || status === TaskStatus.InProgress;
+
+  const isDirty =
+    mode === 'create'
+      ? Boolean(title.trim() || description.trim() || notes.trim() || scheduledAt || dueAt)
+      : title !== (task?.title ?? '') ||
+        description !== (task?.description ?? '') ||
+        projectId !== (task?.project_id ?? initialProjectId) ||
+        milestoneId !== (task?.milestone_id ?? '') ||
+        status !== (task?.status ?? TaskStatus.Todo) ||
+        priority !== (task?.priority ?? Priority.Medium) ||
+        scheduledAt !== (task?.scheduled_at ?? '') ||
+        dueAt !== (task?.due_at ?? '') ||
+        notes !== (task?.notes ?? '') ||
+        isNextAction !== isCurrentNextAction;
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
+
+  const handleCancelClick = () => {
+    if (isDirty) {
+      setShowDiscardConfirm(true);
+      return;
+    }
+    onCancel();
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -90,7 +122,7 @@ export const TaskEditorScreen: React.FC<TaskEditorScreenProps> = ({
     setError(null);
     setSubmitting(true);
     try {
-      await onSave({
+      const ok = await onSave({
         project_id: projectId,
         milestone_id: milestoneId || null,
         title: title.trim(),
@@ -102,6 +134,12 @@ export const TaskEditorScreen: React.FC<TaskEditorScreenProps> = ({
         notes: notes.trim() || null,
         setAsNextAction: canBeNextAction && isNextAction,
       });
+      if (ok) {
+        onDirtyChange?.(false);
+      } else {
+        setError('Could not save locally. Your edits are still here — please retry.');
+        setSubmitting(false);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save task.');
       setSubmitting(false);
@@ -116,7 +154,7 @@ export const TaskEditorScreen: React.FC<TaskEditorScreenProps> = ({
         </h1>
         <button
           type="button"
-          onClick={onCancel}
+          onClick={handleCancelClick}
           className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E]"
         >
           Cancel
@@ -349,16 +387,44 @@ export const TaskEditorScreen: React.FC<TaskEditorScreenProps> = ({
         {mode === 'edit' && onDelete && (
           <button
             type="button"
-            onClick={() => {
-              const ok = window.confirm(`Delete task "${task?.title}"?`);
-              if (ok) void onDelete();
-            }}
+            onClick={() => setShowDeleteConfirm(true)}
             className="min-h-[48px] w-full rounded-full bg-[#2A2A30] px-6 text-sm font-semibold text-[#E08E89] hover:bg-[#36363E]"
           >
             Delete task
           </button>
         )}
       </form>
+
+      <ConfirmModal
+        open={showDiscardConfirm}
+        title="Discard changes?"
+        message="You have unsaved task edits. Leave this form without saving?"
+        confirmLabel="Discard"
+        destructive
+        onCancel={() => setShowDiscardConfirm(false)}
+        onConfirm={() => {
+          setShowDiscardConfirm(false);
+          onDirtyChange?.(false);
+          onCancel();
+        }}
+      />
+
+      <ConfirmModal
+        open={showDeleteConfirm}
+        title="Delete task?"
+        message={`Remove "${task?.title ?? 'this task'}" from active views? Its history remains in Project History and backups.`}
+        confirmLabel="Delete task"
+        cancelLabel="Cancel"
+        destructive
+        onCancel={() => setShowDeleteConfirm(false)}
+        onConfirm={async () => {
+          setShowDeleteConfirm(false);
+          if (onDelete) {
+            const ok = await onDelete();
+            if (ok) onDirtyChange?.(false);
+          }
+        }}
+      />
     </div>
   );
 };

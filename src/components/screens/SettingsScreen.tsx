@@ -1,31 +1,63 @@
 import React, { useRef, useState } from 'react';
-import { Download, Minus, Plus } from 'lucide-react';
+import type { User } from 'firebase/auth';
+import { Cloud, Download, LogOut, Minus, Plus, RefreshCw } from 'lucide-react';
 import {
   type BackupPayload,
+  CURRENT_SCHEMA_VERSION,
   MAX_WEEKLY_TARGET,
   MIN_WEEKLY_TARGET,
 } from '../../domain/types';
 import { validateBackupJson } from '../../domain/backup';
-import {
-  getNotificationPermissionState,
-  requestNotificationPermission,
-  usePWAInstall,
-} from '../../utils/pwa';
+import { usePWAInstall } from '../../utils/pwa';
 import { formatDateTime } from '../../utils/format';
 import { Modal } from '../ui/Modal';
+import { SignOutModal } from '../ui/CloudSyncModal';
+import type { SyncStatusKind } from '../ui/SyncStatusButton';
 
 interface SettingsScreenProps {
   weeklyTarget: number;
-  overdueReminderCount: number;
+  lastBackupExportedAt: number | null;
+  storagePersisted: boolean | null;
+  user: User | null;
+  authBusy: boolean;
+  authError: string | null;
+  syncStatus: SyncStatusKind;
+  syncError: string | null;
+  lastSyncedAt: number | null;
+  pendingUpload: boolean;
+  onSignInGoogle: () => Promise<void>;
+  onSignOutChoice: (mode: 'keep_local' | 'clear_local') => Promise<void>;
+  onSyncNow: () => Promise<void>;
   onBack: () => void;
-  onChangeWeeklyTarget: (target: number) => Promise<void>;
-  onExportBackup: () => void;
-  onRestoreBackup: (payload: BackupPayload) => Promise<void>;
+  onChangeWeeklyTarget: (target: number) => Promise<boolean>;
+  onExportBackup: () => Promise<void>;
+  onRestoreBackup: (payload: BackupPayload) => Promise<boolean>;
 }
+
+const SYNC_STATUS_LABEL: Record<SyncStatusKind, string> = {
+  local_only: 'Local only',
+  connecting: 'Connecting…',
+  syncing: 'Syncing…',
+  synced: 'Synced across devices',
+  offline: 'Offline — changes queued locally',
+  error: 'Sync paused — saved locally',
+  needs_choice: 'Finish sync setup',
+};
 
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   weeklyTarget,
-  overdueReminderCount,
+  lastBackupExportedAt,
+  storagePersisted,
+  user,
+  authBusy,
+  authError,
+  syncStatus,
+  syncError,
+  lastSyncedAt,
+  pendingUpload,
+  onSignInGoogle,
+  onSignOutChoice,
+  onSyncNow,
   onBack,
   onChangeWeeklyTarget,
   onExportBackup,
@@ -35,11 +67,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
 
   const [showExportWarning, setShowExportWarning] = useState(false);
+  const [showSignOutModal, setShowSignOutModal] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [pendingRestore, setPendingRestore] = useState<BackupPayload | null>(null);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [restoring, setRestoring] = useState(false);
 
-  const [permState, setPermState] = useState(() => getNotificationPermissionState());
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [showVersion, setShowVersion] = useState(false);
   const [showIOSGuide, setShowIOSGuide] = useState(false);
@@ -62,15 +95,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
     }
   };
 
-  const permLabel =
-    permState === 'granted'
-      ? 'Allowed'
-      : permState === 'denied'
-        ? "Blocked in browser — re-enable in your browser's site settings"
-        : permState === 'unsupported'
-          ? 'Unavailable in this browser'
-          : 'Not requested yet';
-
   return (
     <div className="mx-auto w-full max-w-2xl px-4 pb-20 pt-5 sm:px-6 lg:max-w-4xl lg:px-8 lg:pb-12 lg:pt-8">
       <header className="mb-5 flex items-center justify-between gap-4">
@@ -85,12 +109,126 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       </header>
 
       <div className="space-y-4">
+        {/* Account & Cross-Device Cloud Sync */}
+        <section className="rounded-[28px] bg-[#1D1D21] p-6">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="font-display text-xl text-[#F2F1EE]">Account &amp; cloud sync</h2>
+              <p className="mt-1 text-sm text-[#9A9AA2]">
+                {user
+                  ? SYNC_STATUS_LABEL[syncStatus]
+                  : 'Optional. Sign in with Google to sync projects across devices.'}
+              </p>
+            </div>
+            <Cloud
+              className={`mt-1 h-5 w-5 shrink-0 ${
+                syncStatus === 'synced'
+                  ? 'text-[#C6F21A]'
+                  : syncStatus === 'error' || syncStatus === 'needs_choice'
+                    ? 'text-[#E08E89]'
+                    : syncStatus === 'offline'
+                      ? 'text-[#D5A76C]'
+                      : 'text-[#9A9AA2]'
+              }`}
+              aria-hidden="true"
+            />
+          </div>
+
+          {user ? (
+            <div className="mt-4 space-y-4">
+              <div className="flex items-center gap-3 rounded-[18px] bg-[#121214] p-3.5">
+                {user.photoURL ? (
+                  <img
+                    src={user.photoURL}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="h-10 w-10 shrink-0 rounded-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#2A2A30] font-display text-sm text-[#F2F1EE]">
+                    {(user.displayName || user.email || 'T').slice(0, 1).toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-[#F2F1EE]">
+                    {user.displayName || 'Trakr account'}
+                  </p>
+                  <p className="truncate text-xs text-[#9A9AA2]">{user.email}</p>
+                </div>
+              </div>
+
+              <div className="space-y-1 text-xs text-[#9A9AA2] tabular-nums">
+                <p>
+                  Last synced: {lastSyncedAt ? formatDateTime(lastSyncedAt) : 'Not synced yet'}
+                  {pendingUpload ? ' · Pending local edits' : ''}
+                </p>
+                {syncError && (
+                  <p role="alert" className="text-[#E08E89]">
+                    {syncError}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2.5">
+                <button
+                  type="button"
+                  disabled={syncStatus === 'syncing' || syncStatus === 'connecting'}
+                  onClick={() => void onSyncNow()}
+                  className="flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E] disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-4 w-4 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`}
+                  />
+                  <span>{syncStatus === 'syncing' ? 'Syncing…' : 'Sync now'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={authBusy || signingOut}
+                  onClick={() => setShowSignOutModal(true)}
+                  className="flex min-h-[46px] items-center justify-center gap-2 rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E] disabled:opacity-50"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>Sign out</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-4 space-y-3">
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={() => void onSignInGoogle()}
+                className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-full bg-[#F2F1EE] px-6 text-sm font-bold text-[#111111] transition-opacity hover:opacity-90 disabled:opacity-50"
+              >
+                <Cloud className="h-4 w-4" />
+                <span>{authBusy ? 'Signing in…' : 'Sign in with Google'}</span>
+              </button>
+              {authError && (
+                <p role="alert" className="text-xs text-[#E08E89]">
+                  {authError}
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+
         {/* Your Data (Solid Orange Block matching Settings mockup) */}
         <section className="rounded-[28px] bg-[#FA4A21] p-6 text-[#111111]">
           <h2 className="font-display text-2xl text-[#111111]">Your data</h2>
           <p className="mt-1.5 text-sm font-medium text-[#111111]">
-            Stored locally on this device. Backup files are not encrypted.
+            {user
+              ? 'Stored locally in IndexedDB and synced to your private Google account. Backup files are not encrypted.'
+              : 'Stored locally on this device in IndexedDB. Backup files are not encrypted.'}
           </p>
+          <p className="mt-2 text-xs font-semibold text-[#111111]/85 tabular-nums">
+            Last backup exported:{' '}
+            {lastBackupExportedAt ? formatDateTime(lastBackupExportedAt) : 'Not exported yet'}
+          </p>
+          {storagePersisted === false && (
+            <p className="mt-1 text-xs font-medium text-[#111111]/80">
+              Browser storage is best-effort — export regular backups to keep your data safe.
+            </p>
+          )}
 
           <div className="mt-5 space-y-3">
             <button
@@ -123,7 +261,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           {restoreError && (
             <p
               role="alert"
-              className="mt-4 rounded-[16px] bg-[#111111] px-4 py-3 text-xs font-medium text-[#CE7772]"
+              className="mt-4 rounded-[16px] bg-[#111111] px-4 py-3 text-xs font-medium text-[#E08E89]"
             >
               Restore blocked: {restoreError} Your current data was not changed.
             </p>
@@ -138,8 +276,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               type="button"
               aria-label="Decrease weekly target"
               disabled={weeklyTarget <= MIN_WEEKLY_TARGET}
-              onClick={() => onChangeWeeklyTarget(weeklyTarget - 1)}
-              className="flex h-12 w-12 items-center justify-center rounded-full bg-[#2A2A30] text-[#F2F1EE] disabled:opacity-35 hover:bg-[#36363E]"
+              onClick={() => void onChangeWeeklyTarget(weeklyTarget - 1)}
+              className="flex h-12 w-12 items-center justify-center rounded-full bg-[#2A2A30] text-[#F2F1EE] hover:bg-[#36363E] disabled:opacity-35"
             >
               <Minus className="h-5 w-5" />
             </button>
@@ -153,8 +291,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               type="button"
               aria-label="Increase weekly target"
               disabled={weeklyTarget >= MAX_WEEKLY_TARGET}
-              onClick={() => onChangeWeeklyTarget(weeklyTarget + 1)}
-              className="flex h-12 w-12 items-center justify-center rounded-full bg-[#2A2A30] text-[#F2F1EE] disabled:opacity-35 hover:bg-[#36363E]"
+              onClick={() => void onChangeWeeklyTarget(weeklyTarget + 1)}
+              className="flex h-12 w-12 items-center justify-center rounded-full bg-[#2A2A30] text-[#F2F1EE] hover:bg-[#36363E] disabled:opacity-35"
             >
               <Plus className="h-5 w-5" />
             </button>
@@ -162,32 +300,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <p className="text-sm text-[#9A9AA2]">
             Tasks per week, counted from Monday ({MIN_WEEKLY_TARGET}–{MAX_WEEKLY_TARGET})
           </p>
-        </section>
-
-        {/* Notifications */}
-        <section className="rounded-[28px] bg-[#1D1D21] p-6">
-          <h2 className="font-display text-xl text-[#F2F1EE]">Notifications</h2>
-          <div className="mt-3 flex items-center justify-between gap-4">
-            <div>
-              <p className="font-semibold text-[#F2F1EE]">Reminders</p>
-              <p className="text-sm text-[#9A9AA2]">
-                {permLabel}
-                {overdueReminderCount > 0 ? ` · ${overdueReminderCount} overdue in Inbox` : ''}
-              </p>
-            </div>
-            {permState === 'supported-default' && (
-              <button
-                type="button"
-                onClick={async () => {
-                  const next = await requestNotificationPermission();
-                  setPermState(next);
-                }}
-                className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E]"
-              >
-                Enable
-              </button>
-            )}
-          </div>
         </section>
 
         {/* Install PWA card (suppressed when already running in standalone mode) */}
@@ -208,7 +320,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </section>
         )}
 
-        {/* Appearance note (honest — no nonfunctional toggles per 06 Constitution) */}
+        {/* Appearance note */}
         <section className="rounded-[28px] bg-[#1D1D21] p-6">
           <h2 className="font-display text-xl text-[#F2F1EE]">Appearance</h2>
           <p className="mt-2 text-sm text-[#9A9AA2]">
@@ -224,7 +336,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             <div className="flex items-center justify-between gap-4">
               <div>
                 <p className="font-semibold text-[#F2F1EE]">Privacy</p>
-                <p className="text-sm text-[#9A9AA2]">No account, no sync</p>
+                <p className="text-sm text-[#9A9AA2]">
+                  {user ? 'Private account sync enabled' : 'Local-first · optional sync'}
+                </p>
               </div>
               <button
                 type="button"
@@ -237,7 +351,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             <div className="flex items-center justify-between gap-4">
               <div>
                 <p className="font-semibold text-[#F2F1EE]">Version</p>
-                <p className="text-sm text-[#9A9AA2] tabular-nums">1.0 (MVP 1 PWA)</p>
+                <p className="text-sm text-[#9A9AA2] tabular-nums">
+                  1.0 (Schema v{CURRENT_SCHEMA_VERSION})
+                </p>
               </div>
               <button
                 type="button"
@@ -277,7 +393,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               type="button"
               onClick={() => {
                 setShowExportWarning(false);
-                onExportBackup();
+                void onExportBackup();
               }}
               className="min-h-[48px] flex-1 rounded-full bg-[#FA4A21] font-bold text-[#111111]"
             >
@@ -296,9 +412,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         {pendingRestore && (
           <div className="space-y-4 text-sm text-[#D6D6DB]">
             <p>
-              This backup passed integrity and version checks. Restoring will{' '}
+              This backup passed integrity, schema, and reference checks. Restoring will{' '}
               <strong className="text-[#F2F1EE]">replace all current local data</strong> in one
-              atomic step:
+              atomic step. Trakr will first download a safety backup of your current data.
             </p>
             <div className="space-y-1.5 rounded-[18px] bg-[#121214] p-4 tabular-nums">
               <p>Exported: {formatDateTime(pendingRestore.exported_at)}</p>
@@ -321,8 +437,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 onClick={async () => {
                   setRestoring(true);
                   try {
-                    await onRestoreBackup(pendingRestore);
-                    setPendingRestore(null);
+                    const ok = await onRestoreBackup(pendingRestore);
+                    if (ok) {
+                      setPendingRestore(null);
+                    } else {
+                      setRestoreError('Restore could not be saved locally. Your previous data is unchanged.');
+                      setPendingRestore(null);
+                    }
                   } catch (err) {
                     setRestoreError(
                       err instanceof Error ? err.message : 'Restore failed safely.'
@@ -352,22 +473,50 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       <Modal open={showPrivacy} title="Privacy" onClose={() => setShowPrivacy(false)}>
         <div className="space-y-3 text-sm leading-relaxed text-[#D6D6DB]">
           <p>
-            Trakr stores everything locally in your browser’s IndexedDB storage. There is no user
-            account, no telemetry, and no cloud sync in MVP 1.
+            Trakr stores everything locally in your browser’s IndexedDB storage first. Cloud sync is
+            optional and requires signing in with a verified Google account.
           </p>
           <p>
-            You stay in full control of your data through manual JSON export and restore.
+            When signed in, your records are isolated strictly to your own account. There is no
+            public sharing, telemetry, or third-party tracking. You stay in full control through
+            manual JSON export and restore.
           </p>
         </div>
       </Modal>
 
+      <SignOutModal
+        open={showSignOutModal}
+        email={user?.email ?? null}
+        busy={signingOut}
+        onCancel={() => setShowSignOutModal(false)}
+        onKeepLocal={async () => {
+          setSigningOut(true);
+          try {
+            await onSignOutChoice('keep_local');
+            setShowSignOutModal(false);
+          } finally {
+            setSigningOut(false);
+          }
+        }}
+        onClearLocal={async () => {
+          setSigningOut(true);
+          try {
+            await onSignOutChoice('clear_local');
+            setShowSignOutModal(false);
+          } finally {
+            setSigningOut(false);
+          }
+        }}
+      />
+
       <Modal open={showVersion} title="About Trakr" onClose={() => setShowVersion(false)}>
         <div className="space-y-3 text-sm leading-relaxed text-[#D6D6DB]">
           <p className="font-display text-lg text-[#F2F1EE]">Make room for ambition. Protect attention.</p>
-          <p>Trakr MVP 1 Progressive Web App — Version 1.0 (Schema v1).</p>
+          <p>Trakr Progressive Web App — Version 1.0 (Schema v{CURRENT_SCHEMA_VERSION}).</p>
           <p className="text-[#9A9AA2]">
             A quieter way to manage multiple projects with one Main focus and up to two Secondary
-            projects.
+            projects. Reminder times are saved locally for the future Android app; overdue reminders
+            stay visible inside Inbox.
           </p>
         </div>
       </Modal>

@@ -126,15 +126,19 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
   );
 
   const projectActivities = useMemo(() => {
-    const mIds = new Set(projectMilestones.map((m) => m.id));
-    const tIds = new Set(projectTasks.map((t) => t.id));
+    const allMilestoneIds = new Set(
+      milestones.filter((m) => m.project_id === project.id).map((m) => m.id)
+    );
+    const allTaskIds = new Set(
+      tasks.filter((t) => t.project_id === project.id).map((t) => t.id)
+    );
     return activities.filter(
       (a) =>
         (a.entity_type === 'project' && a.entity_id === project.id) ||
-        (a.entity_type === 'milestone' && mIds.has(a.entity_id)) ||
-        (a.entity_type === 'task' && tIds.has(a.entity_id))
+        (a.entity_type === 'milestone' && allMilestoneIds.has(a.entity_id)) ||
+        (a.entity_type === 'task' && allTaskIds.has(a.entity_id))
     );
-  }, [activities, project.id, projectMilestones, projectTasks]);
+  }, [activities, project.id, milestones, tasks]);
 
   const metaLine = [
     formatStatus(project.status),

@@ -1,0 +1,450 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared hardened primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isNullableString(val, maxLen) {
+      return val == null || (val is string && val.size() <= maxLen);
+    }
+
+    function isNullableId(val) {
+      return val == null || isValidId(val);
+    }
+
+    function isNullableDateOnly(val) {
+      return val == null || (val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$'));
+    }
+
+    function isNullableInt(val) {
+      return val == null || val is int;
+    }
+
+    function isNullableMap(val, maxKeys) {
+      return val == null || (val is map && val.size() <= maxKeys);
+    }
+
+    function isValidPriority(val) {
+      return val in ['critical', 'high', 'medium', 'low'];
+    }
+
+    function isValidProjectStatus(val) {
+      return val in ['active', 'planned', 'paused', 'completed', 'archived'];
+    }
+
+    function isValidAttentionRole(val) {
+      return val in ['main', 'secondary', 'none'];
+    }
+
+    function isValidAttentionSlot(val) {
+      return val == null || val == 1 || val == 2;
+    }
+
+    function isValidMilestoneStatus(val) {
+      return val in ['not_started', 'in_progress', 'completed'];
+    }
+
+    function isValidTaskStatus(val) {
+      return val in ['todo', 'in_progress', 'completed', 'cancelled'];
+    }
+
+    function isValidInboxType(val) {
+      return val in ['idea', 'task', 'proposal', 'reminder'];
+    }
+
+    function isValidInboxStatus(val) {
+      return val in ['unprocessed', 'converted', 'archived'];
+    }
+
+    function isValidConvertedEntityType(val) {
+      return val == null || val in ['task', 'project'];
+    }
+
+    function isValidActivityEntityType(val) {
+      return val in ['project', 'milestone', 'task', 'inbox_item', 'preference'];
+    }
+
+    function projectExistsAfter(userId, projectId) {
+      return existsAfter(/databases/$(database)/documents/users/$(userId)/projects/$(projectId));
+    }
+
+    // ---- Validation blueprints (no existing()/diff() inside!) ----
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.email == request.auth.token.email
+        && isNullableString(data.displayName, 120)
+        && isNullableString(data.photoURL, 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSyncMeta(data, userId) {
+      return data.keys().hasAll(['ownerId', 'schemaVersion', 'deviceId', 'clientUpdatedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'schemaVersion', 'deviceId', 'clientUpdatedAt', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && data.schemaVersion is int && data.schemaVersion >= 1 && data.schemaVersion <= 20
+        && isValidId(data.deviceId)
+        && data.clientUpdatedAt is int && data.clientUpdatedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data, userId, projectId) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'name', 'description', 'desired_outcome', 'priority',
+          'status', 'attention_role', 'attention_slot', 'start_date', 'deadline',
+          'next_action_task_id', 'notes', 'clientCreatedAt', 'clientUpdatedAt',
+          'completed_at', 'archived_at', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'name', 'description', 'desired_outcome', 'priority',
+          'status', 'attention_role', 'attention_slot', 'start_date', 'deadline',
+          'next_action_task_id', 'notes', 'clientCreatedAt', 'clientUpdatedAt',
+          'completed_at', 'archived_at', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.id == projectId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && isNullableString(data.description, 2000)
+        && data.desired_outcome is string && data.desired_outcome.size() <= 500
+        && isValidPriority(data.priority)
+        && isValidProjectStatus(data.status)
+        && isValidAttentionRole(data.attention_role)
+        && isValidAttentionSlot(data.attention_slot)
+        && (data.attention_role == 'secondary' || data.attention_slot == null)
+        && isNullableDateOnly(data.start_date)
+        && isNullableDateOnly(data.deadline)
+        && isNullableId(data.next_action_task_id)
+        && isNullableString(data.notes, 10000)
+        && data.clientCreatedAt is int && data.clientCreatedAt >= 0
+        && data.clientUpdatedAt is int && data.clientUpdatedAt >= 0
+        && isNullableInt(data.completed_at)
+        && isNullableInt(data.archived_at)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMilestone(data, userId, milestoneId) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'project_id', 'name', 'description', 'completion_criteria',
+          'target_date', 'sort_order', 'status', 'clientCreatedAt', 'clientUpdatedAt',
+          'completed_at', 'deleted_at', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'project_id', 'name', 'description', 'completion_criteria',
+          'target_date', 'sort_order', 'status', 'clientCreatedAt', 'clientUpdatedAt',
+          'completed_at', 'deleted_at', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.id == milestoneId
+        && isValidId(data.project_id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && isNullableString(data.description, 2000)
+        && isNullableString(data.completion_criteria, 1000)
+        && isNullableDateOnly(data.target_date)
+        && data.sort_order is int && data.sort_order >= -1000 && data.sort_order <= 100000
+        && isValidMilestoneStatus(data.status)
+        && data.clientCreatedAt is int && data.clientCreatedAt >= 0
+        && data.clientUpdatedAt is int && data.clientUpdatedAt >= 0
+        && isNullableInt(data.completed_at)
+        && isNullableInt(data.deleted_at)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data, userId, taskId) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'project_id', 'milestone_id', 'title', 'description',
+          'priority', 'status', 'sort_order', 'scheduled_at', 'due_at', 'notes',
+          'clientCreatedAt', 'clientUpdatedAt', 'completed_at', 'deleted_at',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'project_id', 'milestone_id', 'title', 'description',
+          'priority', 'status', 'sort_order', 'scheduled_at', 'due_at', 'notes',
+          'clientCreatedAt', 'clientUpdatedAt', 'completed_at', 'deleted_at',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.id == taskId
+        && isValidId(data.project_id)
+        && isNullableId(data.milestone_id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
+        && isNullableString(data.description, 2000)
+        && isValidPriority(data.priority)
+        && isValidTaskStatus(data.status)
+        && data.sort_order is int && data.sort_order >= -1000 && data.sort_order <= 100000
+        && isNullableDateOnly(data.scheduled_at)
+        && isNullableDateOnly(data.due_at)
+        && isNullableString(data.notes, 10000)
+        && data.clientCreatedAt is int && data.clientCreatedAt >= 0
+        && data.clientUpdatedAt is int && data.clientUpdatedAt >= 0
+        && isNullableInt(data.completed_at)
+        && isNullableInt(data.deleted_at)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInboxItem(data, userId, itemId) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'type', 'content', 'project_id', 'remind_at',
+          'processing_status', 'converted_entity_type', 'converted_entity_id',
+          'clientCreatedAt', 'clientUpdatedAt', 'deleted_at', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'type', 'content', 'project_id', 'remind_at',
+          'processing_status', 'converted_entity_type', 'converted_entity_id',
+          'clientCreatedAt', 'clientUpdatedAt', 'deleted_at', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.id == itemId
+        && isValidInboxType(data.type)
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 4000
+        && isNullableId(data.project_id)
+        && isNullableInt(data.remind_at)
+        && isValidInboxStatus(data.processing_status)
+        && isValidConvertedEntityType(data.converted_entity_type)
+        && isNullableId(data.converted_entity_id)
+        && data.clientCreatedAt is int && data.clientCreatedAt >= 0
+        && data.clientUpdatedAt is int && data.clientUpdatedAt >= 0
+        && isNullableInt(data.deleted_at)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityRecord(data, userId, recordId) {
+      return data.keys().hasAll([
+          'ownerId', 'id', 'entity_type', 'entity_id', 'event_type', 'summary',
+          'before_data', 'after_data', 'clientCreatedAt', 'clientUpdatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'entity_type', 'entity_id', 'event_type', 'summary',
+          'before_data', 'after_data', 'clientCreatedAt', 'clientUpdatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.id == recordId
+        && isValidActivityEntityType(data.entity_type)
+        && isValidId(data.entity_id)
+        && data.event_type is string && data.event_type.size() >= 1 && data.event_type.size() <= 80
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500
+        && isNullableMap(data.before_data, 20)
+        && isNullableMap(data.after_data, 20)
+        && data.clientCreatedAt is int && data.clientCreatedAt >= 0
+        && data.clientUpdatedAt is int && data.clientUpdatedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPreference(data, userId, prefKey) {
+      return data.keys().hasAll(['ownerId', 'key', 'value', 'clientUpdatedAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'key', 'value', 'clientUpdatedAt', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && data.key == prefKey
+        && data.value is string && data.value.size() <= 200
+        && data.clientUpdatedAt is int && data.clientUpdatedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---- Private PII-isolated user profile ----
+    match /users/{userId}/private/profile {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isVerifiedEmail() && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) && isVerifiedEmail() && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'updatedAt']);
+      allow delete: if isOwner(userId) && isVerifiedEmail() && isValidId(userId);
+    }
+
+    // ---- Lightweight sync coordination sentinel ----
+    match /users/{userId}/sync/meta {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isVerifiedEmail() && isValidId(userId)
+        && isValidSyncMeta(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) && isVerifiedEmail() && isValidId(userId)
+        && isValidSyncMeta(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['schemaVersion', 'deviceId', 'clientUpdatedAt', 'updatedAt']);
+      allow delete: if isOwner(userId) && isVerifiedEmail() && isValidId(userId);
+    }
+
+    // ---- Projects ----
+    match /users/{userId}/projects/{projectId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(projectId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isVerifiedEmail() && isValidId(userId) && isValidId(projectId)
+        && isValidProject(incoming(), userId, projectId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) && isVerifiedEmail() && isValidId(userId) && isValidId(projectId)
+        && isValidProject(incoming(), userId, projectId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id
+        && incoming().clientCreatedAt == existing().clientCreatedAt
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'description', 'desired_outcome', 'priority', 'status',
+          'attention_role', 'attention_slot', 'start_date', 'deadline',
+          'next_action_task_id', 'notes', 'clientUpdatedAt',
+          'completed_at', 'archived_at', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isVerifiedEmail() && isValidId(userId) && isValidId(projectId);
+    }
+
+    // ---- Milestones ----
+    match /users/{userId}/milestones/{milestoneId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(milestoneId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isVerifiedEmail() && isValidId(userId) && isValidId(milestoneId)
+        && isValidMilestone(incoming(), userId, milestoneId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && projectExistsAfter(userId, incoming().project_id);
+      allow update: if isOwner(userId) && isVerifiedEmail() && isValidId(userId) && isValidId(milestoneId)
+        && isValidMilestone(incoming(), userId, milestoneId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id
+        && incoming().project_id == existing().project_id
+        && incoming().clientCreatedAt == existing().clientCreatedAt
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'description', 'completion_criteria', 'target_date',
+          'sort_order', 'status', 'clientUpdatedAt', 'completed_at',
+          'deleted_at', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isVerifiedEmail() && isValidId(userId) && isValidId(milestoneId);
+    }
+
+    // ---- Tasks ----
+    match /users/{userId}/tasks/{taskId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(taskId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isVerifiedEmail() && isValidId(userId) && isValidId(taskId)
+        && isValidTask(incoming(), userId, taskId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && projectExistsAfter(userId, incoming().project_id);
+      allow update: if isOwner(userId) && isVerifiedEmail() && isValidId(userId) && isValidId(taskId)
+        && isValidTask(incoming(), userId, taskId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id
+        && incoming().clientCreatedAt == existing().clientCreatedAt
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().project_id == existing().project_id && incoming().diff(existing()).affectedKeys().hasOnly([
+            'milestone_id', 'title', 'description', 'priority', 'status',
+            'sort_order', 'scheduled_at', 'due_at', 'notes',
+            'clientUpdatedAt', 'completed_at', 'deleted_at', 'updatedAt'
+          ])) ||
+          (incoming().project_id != existing().project_id && projectExistsAfter(userId, incoming().project_id)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'project_id', 'milestone_id', 'title', 'description', 'priority', 'status',
+              'sort_order', 'scheduled_at', 'due_at', 'notes',
+              'clientUpdatedAt', 'completed_at', 'deleted_at', 'updatedAt'
+            ]))
+        );
+      allow delete: if isOwner(userId) && isVerifiedEmail() && isValidId(userId) && isValidId(taskId);
+    }
+
+    // ---- Inbox Items ----
+    match /users/{userId}/inboxItems/{itemId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(itemId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isVerifiedEmail() && isValidId(userId) && isValidId(itemId)
+        && isValidInboxItem(incoming(), userId, itemId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) && isVerifiedEmail() && isValidId(userId) && isValidId(itemId)
+        && isValidInboxItem(incoming(), userId, itemId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id
+        && incoming().clientCreatedAt == existing().clientCreatedAt
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'type', 'content', 'project_id', 'remind_at', 'processing_status',
+          'converted_entity_type', 'converted_entity_id',
+          'clientUpdatedAt', 'deleted_at', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isVerifiedEmail() && isValidId(userId) && isValidId(itemId);
+    }
+
+    // ---- Activity Records (append-only immutable history) ----
+    match /users/{userId}/activityRecords/{recordId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(recordId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isVerifiedEmail() && isValidId(userId) && isValidId(recordId)
+        && isValidActivityRecord(incoming(), userId, recordId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if false;
+      allow delete: if isOwner(userId) && isVerifiedEmail() && isValidId(userId) && isValidId(recordId);
+    }
+
+    // ---- Preferences ----
+    match /users/{userId}/preferences/{prefKey} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(prefKey);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isVerifiedEmail() && isValidId(userId) && isValidId(prefKey)
+        && isValidPreference(incoming(), userId, prefKey)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) && isVerifiedEmail() && isValidId(userId) && isValidId(prefKey)
+        && isValidPreference(incoming(), userId, prefKey)
+        && incoming().ownerId == existing().ownerId
+        && incoming().key == existing().key
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['value', 'clientUpdatedAt', 'updatedAt']);
+      allow delete: if isOwner(userId) && isVerifiedEmail() && isValidId(userId) && isValidId(prefKey);
+    }
+  }
+}

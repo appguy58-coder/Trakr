@@ -40,6 +40,7 @@ function makeProject(overrides: Partial<Project> = {}): Project {
     priority: Priority.Medium,
     status: ProjectStatus.Active,
     attention_role: AttentionRole.None,
+    attention_slot: null,
     start_date: null,
     deadline: null,
     next_action_task_id: null,
