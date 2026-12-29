@@ -1,5 +1,7 @@
 # Trakr: Fixes and Improvements
 
+> **Historical archive note (superseded):** This was an earlier pre-fix review note written before `firebase.json`, the expanded test suite, cross-tab revision checks, legacy recovery, Trash restore, and optional Google sign-in / Firestore cloud sync were implemented. Do not use the item counts or "no firebase.json" statements below as current status; see `README.md` for current architecture and commands.
+
 ## Verdict
 
 Keep the codebase. The domain rules are cleanly separated, project lifecycle follows the specification, and all 17 tests pass. The main risks are in how data is saved. This is a React, TypeScript, Vite and Tailwind PWA with data in IndexedDB.

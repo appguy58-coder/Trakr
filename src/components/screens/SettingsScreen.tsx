@@ -25,6 +25,8 @@ interface SettingsScreenProps {
   syncError: string | null;
   lastSyncedAt: number | null;
   pendingUpload: boolean;
+  deletedCount: number;
+  onOpenTrash: () => void;
   onSignInGoogle: () => Promise<void>;
   onSignOutChoice: (mode: 'keep_local' | 'clear_local') => Promise<void>;
   onSyncNow: () => Promise<void>;
@@ -55,6 +57,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   syncError,
   lastSyncedAt,
   pendingUpload,
+  deletedCount,
+  onOpenTrash,
   onSignInGoogle,
   onSignOutChoice,
   onSyncNow,
@@ -247,6 +251,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               className="min-h-[52px] w-full rounded-full bg-[#111111] px-6 text-sm font-bold text-[#F2F1EE] hover:opacity-90"
             >
               Restore backup
+            </button>
+            <button
+              type="button"
+              onClick={onOpenTrash}
+              className="min-h-[48px] w-full rounded-full bg-[#FDE1D5]/80 px-6 text-sm font-bold text-[#111111] transition-colors hover:bg-[#FDE1D5]"
+            >
+              Recently deleted{deletedCount > 0 ? ` (${deletedCount})` : ''}
             </button>
             <input
               ref={fileInputRef}

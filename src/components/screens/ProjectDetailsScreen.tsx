@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, ChevronUp } from 'lucide-react';
 import {
   type ActivityRecord,
@@ -15,6 +15,7 @@ import {
   calculateProjectProgress,
   isTaskOpen,
 } from '../../domain/progress';
+import { getProjectActivities } from '../../domain/history';
 import {
   formatDateTime,
   formatMilestoneStatus,
@@ -24,6 +25,7 @@ import {
   formatStatus,
 } from '../../utils/format';
 import { Modal } from '../ui/Modal';
+import { ConfirmModal } from '../ui/ConfirmModal';
 
 interface ProjectDetailsScreenProps {
   project: Project;
@@ -39,7 +41,8 @@ interface ProjectDetailsScreenProps {
   onEditTask: (taskId: string) => void;
   onToggleTaskDone: (task: Task) => Promise<void>;
   onSelectNextAction: (taskId: string | null) => Promise<void>;
-  onSaveNotes: (notes: string) => Promise<void>;
+  onSaveNotes: (notes: string) => Promise<boolean>;
+  onDirtyChange?: (dirty: boolean) => void;
   onCompleteMilestone: (milestoneId: string) => Promise<void>;
   onRequestRole: (role: AttentionRole.Main | AttentionRole.Secondary) => void;
   onClearRole: () => Promise<void>;
@@ -67,6 +70,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
   onToggleTaskDone,
   onSelectNextAction,
   onSaveNotes,
+  onDirtyChange,
   onCompleteMilestone,
   onRequestRole,
   onClearRole,
@@ -84,11 +88,60 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
   const [showNextPicker, setShowNextPicker] = useState(false);
   const [editingNotes, setEditingNotes] = useState(false);
   const [notesDraft, setNotesDraft] = useState(project.notes ?? '');
+  const [savingNotes, setSavingNotes] = useState(false);
+  const [notesSaveError, setNotesSaveError] = useState<string | null>(null);
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+  const pendingDiscardActionRef = useRef<(() => void) | null>(null);
+
+  const prevProjectIdRef = useRef(project.id);
+  const prevNotesRef = useRef(project.notes ?? '');
+  const editingNotesRef = useRef(editingNotes);
+  editingNotesRef.current = editingNotes;
+  const notesDraftRef = useRef(notesDraft);
+  notesDraftRef.current = notesDraft;
+
+  const notesDirty = editingNotes && notesDraft !== (project.notes ?? '');
 
   useEffect(() => {
-    setNotesDraft(project.notes ?? '');
-    setEditingNotes(false);
+    const nextNotes = project.notes ?? '';
+    if (prevProjectIdRef.current !== project.id) {
+      prevProjectIdRef.current = project.id;
+      prevNotesRef.current = nextNotes;
+      setNotesDraft(nextNotes);
+      setEditingNotes(false);
+      setNotesSaveError(null);
+      setConfirmDiscardOpen(false);
+      pendingDiscardActionRef.current = null;
+      return;
+    }
+    // Preserve an in-progress dirty draft if project.notes refreshes externally
+    if (!editingNotesRef.current || notesDraftRef.current === prevNotesRef.current) {
+      setNotesDraft(nextNotes);
+    }
+    prevNotesRef.current = nextNotes;
   }, [project.id, project.notes]);
+
+  useEffect(() => {
+    onDirtyChange?.(notesDirty);
+  }, [notesDirty, onDirtyChange]);
+
+  useEffect(() => {
+    return () => {
+      onDirtyChange?.(false);
+    };
+  }, [onDirtyChange]);
+
+  const runOrConfirmDiscard = useCallback(
+    (action: () => void) => {
+      if (!notesDirty) {
+        action();
+        return;
+      }
+      pendingDiscardActionRef.current = action;
+      setConfirmDiscardOpen(true);
+    },
+    [notesDirty]
+  );
 
   const projectMilestones = useMemo(
     () =>
@@ -125,20 +178,10 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
     [projectMilestones, projectTasks]
   );
 
-  const projectActivities = useMemo(() => {
-    const allMilestoneIds = new Set(
-      milestones.filter((m) => m.project_id === project.id).map((m) => m.id)
-    );
-    const allTaskIds = new Set(
-      tasks.filter((t) => t.project_id === project.id).map((t) => t.id)
-    );
-    return activities.filter(
-      (a) =>
-        (a.entity_type === 'project' && a.entity_id === project.id) ||
-        (a.entity_type === 'milestone' && allMilestoneIds.has(a.entity_id)) ||
-        (a.entity_type === 'task' && allTaskIds.has(a.entity_id))
-    );
-  }, [activities, project.id, milestones, tasks]);
+  const projectActivities = useMemo(
+    () => getProjectActivities(project.id, milestones, tasks, activities),
+    [activities, project.id, milestones, tasks]
+  );
 
   const metaLine = [
     formatStatus(project.status),
@@ -154,7 +197,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
       <header className="mb-5 flex items-center justify-between gap-3">
         <button
           type="button"
-          onClick={onBack}
+          onClick={() => runOrConfirmDiscard(onBack)}
           className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] transition-colors hover:bg-[#36363E]"
         >
           Back
@@ -162,7 +205,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={onEdit}
+            onClick={() => runOrConfirmDiscard(onEdit)}
             className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] transition-colors hover:bg-[#36363E]"
           >
             Edit
@@ -287,7 +330,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
             <div className="mt-2 space-y-4">
               <button
                 type="button"
-                onClick={() => onEditTask(nextActionTask.id)}
+                onClick={() => runOrConfirmDiscard(() => onEditTask(nextActionTask.id))}
                 className="block text-left font-display text-xl leading-snug text-[#F2F1EE] hover:underline"
               >
                 {nextActionTask.title}
@@ -309,7 +352,11 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
               </p>
               <button
                 type="button"
-                onClick={openTasks.length > 0 ? () => setShowNextPicker(true) : onAddTask}
+                onClick={
+                  openTasks.length > 0
+                    ? () => setShowNextPicker(true)
+                    : () => runOrConfirmDiscard(onAddTask)
+                }
                 className="min-h-[48px] w-full rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E]"
               >
                 {openTasks.length > 0 ? 'Select next action' : 'Add task'}
@@ -322,7 +369,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
         <section className="rounded-[28px] bg-[#1D1D21] p-6">
           <button
             type="button"
-            onClick={onOpenMilestones}
+            onClick={() => runOrConfirmDiscard(onOpenMilestones)}
             className="mb-2 flex min-h-[44px] w-full items-center justify-between text-left"
           >
             <h2 className="font-display text-xl text-[#F2F1EE]">Milestones</h2>
@@ -344,7 +391,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                   <button
                     key={m.id}
                     type="button"
-                    onClick={() => onOpenMilestone(m.id)}
+                    onClick={() => runOrConfirmDiscard(() => onOpenMilestone(m.id))}
                     className="flex min-h-[48px] w-full items-center gap-3.5 rounded-[16px] px-1 text-left transition-colors hover:bg-[#2A2A30]/50"
                   >
                     <span
@@ -372,7 +419,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
         <section className="rounded-[28px] bg-[#1D1D21] p-6">
           <button
             type="button"
-            onClick={onOpenTasks}
+            onClick={() => runOrConfirmDiscard(onOpenTasks)}
             className="mb-2 flex min-h-[44px] w-full items-center justify-between text-left"
           >
             <h2 className="font-display text-xl text-[#F2F1EE]">Tasks</h2>
@@ -413,7 +460,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onEditTask(t.id)}
+                      onClick={() => runOrConfirmDiscard(() => onEditTask(t.id))}
                       className={`min-h-[44px] min-w-0 flex-1 py-2 text-left text-sm sm:text-base ${
                         done || cancelled
                           ? 'text-[#9A9AA2] line-through'
@@ -428,7 +475,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
               {projectTasks.length > 6 && (
                 <button
                   type="button"
-                  onClick={onOpenTasks}
+                  onClick={() => runOrConfirmDiscard(onOpenTasks)}
                   className="pt-1 text-xs font-semibold text-[#53C9F0] hover:underline"
                 >
                   Show all {projectTasks.length} tasks
@@ -439,7 +486,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
 
           <button
             type="button"
-            onClick={onAddTask}
+            onClick={() => runOrConfirmDiscard(onAddTask)}
             className="min-h-[48px] w-full rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] transition-colors hover:bg-[#36363E]"
           >
             Add task
@@ -467,30 +514,61 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                 aria-label="Project notes"
                 rows={4}
                 value={notesDraft}
-                onChange={(e) => setNotesDraft(e.target.value)}
+                disabled={savingNotes}
+                onChange={(e) => {
+                  setNotesDraft(e.target.value);
+                  if (notesSaveError) setNotesSaveError(null);
+                }}
                 placeholder="Keep brief context or reminders for this project…"
-                className="w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] p-4 text-sm text-[#F2F1EE] placeholder:text-[#9A9AA2]"
+                className="w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] p-4 text-sm text-[#F2F1EE] placeholder:text-[#9A9AA2] disabled:opacity-60"
               />
+              {notesSaveError && (
+                <p role="alert" className="text-xs font-medium text-[#E08E89]">
+                  {notesSaveError}
+                </p>
+              )}
               <div className="flex gap-2.5">
                 <button
                   type="button"
-                  onClick={() => {
-                    setNotesDraft(project.notes ?? '');
-                    setEditingNotes(false);
-                  }}
-                  className="min-h-[44px] flex-1 rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE]"
+                  disabled={savingNotes}
+                  onClick={() =>
+                    runOrConfirmDiscard(() => {
+                      setNotesDraft(project.notes ?? '');
+                      setNotesSaveError(null);
+                      setEditingNotes(false);
+                    })
+                  }
+                  className="min-h-[44px] flex-1 rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] disabled:opacity-60"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
+                  disabled={savingNotes}
                   onClick={async () => {
-                    await onSaveNotes(notesDraft);
-                    setEditingNotes(false);
+                    setSavingNotes(true);
+                    setNotesSaveError(null);
+                    try {
+                      const ok = await onSaveNotes(notesDraft);
+                      if (ok) {
+                        setEditingNotes(false);
+                        setNotesSaveError(null);
+                      } else {
+                        setNotesSaveError('Notes were not saved. Your draft is still here.');
+                      }
+                    } catch (err) {
+                      setNotesSaveError(
+                        err instanceof Error
+                          ? err.message
+                          : 'Notes were not saved. Your draft is still here.'
+                      );
+                    } finally {
+                      setSavingNotes(false);
+                    }
                   }}
-                  className="min-h-[44px] flex-1 rounded-full bg-[#F2F1EE] px-5 text-sm font-bold text-[#111111]"
+                  className="min-h-[44px] flex-1 rounded-full bg-[#F2F1EE] px-5 text-sm font-bold text-[#111111] disabled:opacity-60"
                 >
-                  Save notes
+                  {savingNotes ? 'Saving…' : 'Save notes'}
                 </button>
               </div>
             </div>
@@ -716,6 +794,28 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
           </div>
         )}
       </Modal>
+      {/* Confirm discarding dirty project notes */}
+      <ConfirmModal
+        open={confirmDiscardOpen}
+        title="Discard unsaved notes?"
+        message="You have unsaved edits in Project notes. Discard them?"
+        confirmLabel="Discard"
+        destructive
+        onCancel={() => {
+          pendingDiscardActionRef.current = null;
+          setConfirmDiscardOpen(false);
+        }}
+        onConfirm={() => {
+          const action = pendingDiscardActionRef.current;
+          pendingDiscardActionRef.current = null;
+          setConfirmDiscardOpen(false);
+          setNotesDraft(project.notes ?? '');
+          setNotesSaveError(null);
+          setEditingNotes(false);
+          onDirtyChange?.(false);
+          action?.();
+        }}
+      />
     </div>
   );
 };

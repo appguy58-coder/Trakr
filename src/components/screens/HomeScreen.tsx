@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import {
   AttentionRole,
@@ -11,6 +11,7 @@ import {
   calculateProjectProgress,
   countReachedMilestones,
   countWeeklyCompletedTasks,
+  getMsUntilNextLocalWeekBoundary,
 } from '../../domain/progress';
 import { getMainProject, getSecondaryProjects } from '../../domain/rules';
 import { WeeklyClock } from '../ui/WeeklyClock';
@@ -43,7 +44,34 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onOpenInbox,
   onOpenSettings,
 }) => {
-  const weeklyCompleted = countWeeklyCompletedTasks(tasks);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    let timerId: number | null = null;
+    const schedule = () => {
+      const current = Date.now();
+      const delay = Math.min(getMsUntilNextLocalWeekBoundary(current), 2_147_483_647);
+      timerId = window.setTimeout(() => {
+        setNowMs(Date.now());
+        schedule();
+      }, delay);
+    };
+    const refresh = () => {
+      setNowMs(Date.now());
+      if (timerId !== null) window.clearTimeout(timerId);
+      schedule();
+    };
+    schedule();
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
+
+  const weeklyCompleted = countWeeklyCompletedTasks(tasks, nowMs);
   const weeklyRemaining = Math.max(0, weeklyTarget - weeklyCompleted);
   const reachedMilestones = countReachedMilestones(projects, milestones);
 

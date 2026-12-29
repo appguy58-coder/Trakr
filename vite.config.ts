@@ -50,7 +50,8 @@ export default defineConfig(() => {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         },
         devOptions: {
-          enabled: true,
+          // registerDevSW calls import.meta.hot.send(...), which throws when HMR is disabled.
+          enabled: process.env.DISABLE_HMR !== 'true',
           type: 'module',
         },
       }),

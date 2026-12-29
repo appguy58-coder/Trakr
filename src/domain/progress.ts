@@ -264,6 +264,24 @@ export function getWeekStartLocalMs(nowMs: number = Date.now()): number {
 }
 
 /**
+ * Returns milliseconds remaining until the next local Monday 00:00:00.000 boundary (minimum 1000ms).
+ */
+export function getMsUntilNextLocalWeekBoundary(nowMs: number = Date.now()): number {
+  const weekStart = getWeekStartLocalMs(nowMs);
+  const startDate = new Date(weekStart);
+  const nextMonday = new Date(
+    startDate.getFullYear(),
+    startDate.getMonth(),
+    startDate.getDate() + 7,
+    0,
+    0,
+    0,
+    0
+  ).getTime();
+  return Math.max(1000, nextMonday - nowMs);
+}
+
+/**
  * Weekly count per 04: tasks currently Completed, not deleted, with completed_at >= Monday 00:00 local time.
  */
 export function countWeeklyCompletedTasks(tasks: Task[], nowMs: number = Date.now()): number {

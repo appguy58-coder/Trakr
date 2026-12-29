@@ -9,6 +9,7 @@ import {
   type Task,
 } from '../../domain/types';
 import { calculateProjectProgress } from '../../domain/progress';
+import { getSecondaryProjects } from '../../domain/rules';
 import { formatPriority, formatRoleShort, formatStatus } from '../../utils/format';
 
 interface ProjectsScreenProps {
@@ -64,14 +65,14 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
     return map;
   }, [projects]);
 
-  const secondaryOrder = useMemo(
-    () =>
-      projects
-        .filter((p) => p.status === ProjectStatus.Active && p.attention_role === AttentionRole.Secondary)
-        .sort((a, b) => a.updated_at - b.updated_at || a.created_at - b.created_at)
-        .map((p) => p.id),
-    [projects]
-  );
+  const secondarySlotById = useMemo(() => {
+    const map = new Map<string, number>();
+    const ordered = getSecondaryProjects(projects);
+    ordered.forEach((p, idx) => {
+      map.set(p.id, p.attention_slot ?? idx + 1);
+    });
+    return map;
+  }, [projects]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -141,8 +142,8 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
         </div>
       )}
 
-      {/* Lifecycle status filter tabs */}
-      <div className="mb-5 flex flex-wrap gap-2" role="tablist" aria-label="Filter projects by status">
+      {/* Lifecycle status filter button group */}
+      <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Filter projects by status">
         {STATUS_TABS.map((tab) => {
           const active = statusFilter === tab.id;
           const count = countsByStatus[tab.id];
@@ -150,8 +151,7 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
             <button
               key={tab.id}
               type="button"
-              role="tab"
-              aria-selected={active}
+              aria-pressed={active}
               onClick={() => setStatusFilter(tab.id)}
               className={`min-h-[44px] whitespace-nowrap rounded-full px-5 text-sm font-semibold transition-colors ${
                 active
@@ -185,12 +185,12 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
           {filtered.map((project) => {
             const prog = calculateProjectProgress(project, milestones, tasks);
             const isMain = project.attention_role === AttentionRole.Main;
-            const secIdx = secondaryOrder.indexOf(project.id);
+            const slot = secondarySlotById.get(project.id);
             const barColor = isMain
               ? 'bg-[#111111]'
-              : secIdx === 0
+              : slot === 1
                 ? 'bg-[#8B6BFF]'
-                : secIdx === 1
+                : slot === 2
                   ? 'bg-[#C6F21A]'
                   : 'bg-[#53C9F0]';
 

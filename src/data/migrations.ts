@@ -4,6 +4,17 @@ import {
   ProjectStatus,
   type TrakrSnapshot,
 } from '../domain/types';
+import { validateSnapshotIntegrity } from '../domain/backup';
+
+export class StoredDataCorruptError extends Error {
+  readonly rawData: unknown;
+
+  constructor(message: string, rawData: unknown) {
+    super(message);
+    this.name = 'StoredDataCorruptError';
+    this.rawData = rawData;
+  }
+}
 
 export interface StoredEnvelope {
   schema_version: number;
@@ -224,7 +235,7 @@ export function migrateSnapshot(
     migrated = true;
   }
 
-  // Always verify required table shapes even when already at CURRENT_SCHEMA_VERSION
+  // Always verify required table shapes and full record/FK/invariant integrity even at CURRENT_SCHEMA_VERSION
   expectOptionalArray(obj, 'projects', false);
   expectOptionalArray(obj, 'milestones', false);
   expectOptionalArray(obj, 'tasks', false);
@@ -232,40 +243,94 @@ export function migrateSnapshot(
   expectOptionalArray(obj, 'activity_records', false);
   expectOptionalArray(obj, 'preferences', false);
 
+  const validation = validateSnapshotIntegrity(obj, 'Stored data');
+  if (!validation.ok) {
+    throw new StoredDataCorruptError(validation.error, raw);
+  }
+
   return {
     schema_version: version,
-    snapshot: obj as unknown as TrakrSnapshot,
+    snapshot: validation.snapshot,
     migrated,
   };
 }
 
 /**
  * Unwraps either a versioned StoredEnvelope or a legacy raw TrakrSnapshot.
- * Throws on corrupted non-object values instead of silently resetting to empty data.
+ * Throws StoredDataCorruptError on corrupt structures, invalid records, or invalid revision metadata
+ * so raw stored data can be preserved for user recovery/export.
  */
 export function unwrapAndMigrateStoredData(stored: unknown): {
   snapshot: TrakrSnapshot;
   schema_version: number;
   revision: number;
+  updated_at: number;
   migrated: boolean;
 } {
   if (!isPlainObject(stored)) {
-    throw new Error('Stored database record is corrupted. Export recovery or clear storage only after review.');
+    throw new StoredDataCorruptError(
+      'Stored database record is corrupted. Export recovery or clear storage only after review.',
+      stored
+    );
   }
   if ('schema_version' in stored) {
     if (typeof stored.schema_version !== 'number' || !isPlainObject(stored.snapshot)) {
-      throw new Error('Stored snapshot envelope is corrupted.');
+      throw new StoredDataCorruptError('Stored snapshot envelope is corrupted.', stored);
     }
-    const res = migrateSnapshot(stored.snapshot, stored.schema_version);
-    const revision =
-      typeof stored.revision === 'number' && Number.isInteger(stored.revision) && stored.revision >= 0
-        ? stored.revision
-        : 0;
-    return { ...res, revision };
+    let revision = 0;
+    if ('revision' in stored && stored.revision !== undefined) {
+      if (
+        typeof stored.revision !== 'number' ||
+        !Number.isInteger(stored.revision) ||
+        stored.revision < 0
+      ) {
+        throw new StoredDataCorruptError(
+          `Stored snapshot revision metadata is invalid (${String(stored.revision)}).`,
+          stored
+        );
+      }
+      revision = stored.revision;
+    }
+    if (
+      'updated_at' in stored &&
+      stored.updated_at !== undefined &&
+      (typeof stored.updated_at !== 'number' ||
+        !Number.isFinite(stored.updated_at) ||
+        stored.updated_at < 0)
+    ) {
+      throw new StoredDataCorruptError('Stored snapshot timestamp metadata is invalid.', stored);
+    }
+    let res;
+    try {
+      res = migrateSnapshot(stored.snapshot, stored.schema_version);
+    } catch (err) {
+      if (err instanceof StoredDataCorruptError) {
+        throw new StoredDataCorruptError(err.message, stored);
+      }
+      throw new StoredDataCorruptError(
+        err instanceof Error ? err.message : 'Stored snapshot failed validation.',
+        stored
+      );
+    }
+    return {
+      ...res,
+      revision,
+      updated_at: typeof stored.updated_at === 'number' ? stored.updated_at : 0,
+    };
   }
   // Legacy unwrapped v0 snapshot
-  const res = migrateSnapshot(stored, 0);
-  return { ...res, revision: 0 };
+  try {
+    const res = migrateSnapshot(stored, 0);
+    return { ...res, revision: 0, updated_at: 0 };
+  } catch (err) {
+    if (err instanceof StoredDataCorruptError) {
+      throw new StoredDataCorruptError(err.message, stored);
+    }
+    throw new StoredDataCorruptError(
+      err instanceof Error ? err.message : 'Stored legacy snapshot failed validation.',
+      stored
+    );
+  }
 }
 
 export function wrapSnapshotEnvelope(

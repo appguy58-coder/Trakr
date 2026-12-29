@@ -6,22 +6,27 @@ Trakr is an offline-first personal project portfolio Progressive Web App (PWA) b
 
 ## Local-first storage & data policy
 
-- **Storage:** All data is stored locally in your browser's **IndexedDB** (`trakr_local_db`) inside a versioned, revision-tracked envelope (currently Schema v2). There is no silent `localStorage` fallback.
-- **No accounts or sync yet:** This release runs entirely offline with no backend, telemetry, or cloud sync.
+- **Storage:** All data is stored locally in your browser's **IndexedDB** (`trakr_local_db`) inside a versioned, revision-tracked envelope (currently Schema v2) with compare-and-swap cross-tab overwrite protection and full integrity validation on load. There is no silent `localStorage` fallback for new writes.
+- **Legacy recovery:** On startup, Trakr checks read-only for older `localStorage` fallback records and offers a safe recovery modal without deleting the old entry until IndexedDB persistence is verified.
+- **Optional cloud sync:** Sign in with Google from **Settings** to enable private cross-device sync via Firebase Firestore. Local-only offline usage requires no account.
 - **Backups:** Export unencrypted JSON backups anytime from **Settings**. Restoring a backup performs full schema, checksum, date, enum, duplicate-ID, and reference validation, and automatically downloads a safety backup of your current local data first.
-- **Deleted vs. archived records:** Projects are **archived** and can be fully restored. Tasks, milestones, and Inbox items are **soft-deleted** (`deleted_at`) so they leave active views while keeping your Project History and exported backups intact.
+- **Deleted vs. archived records:** Projects are **archived** and can be fully restored from Projects. Tasks, milestones, and Inbox items are **soft-deleted** (`deleted_at`) so history and backups remain intact, and can be restored anytime from **Settings → Recently deleted**.
 - **Reminders:** Reminder dates and times on Inbox items are saved locally for the future Android app. Overdue reminders stay highlighted inside Inbox; browser notifications are intentionally omitted on web.
 
-## Commands
+## Commands (Bun)
+
+This repository uses **Bun** as its canonical package manager (`bun.lock`):
 
 ```bash
-npm install      # Install dependencies
-npm run dev      # Start local dev server on port 3000
-npm test         # Run unit and regression tests (node:test via tsx)
-npm run lint     # Type-check with tsc --noEmit
-npm run build    # Build production bundle into dist/
-npm run preview  # Preview the production build locally
+bun install      # Install dependencies from bun.lock
+bun run dev      # Start local dev server on port 3000
+bun run test     # Run unit and regression tests (node:test via tsx)
+bun run lint     # Type-check with tsc --noEmit
+bun run build    # Build production bundle into dist/
+bun run preview  # Preview the production build locally
 ```
+
+*(The `npm run <script>` equivalents also work for running scripts once dependencies are installed.)*
 
 ## Documentation
 

@@ -983,22 +983,33 @@ export function updateTaskMut(
           ? `Reopened task "${updated.title}"`
           : `Changed "${updated.title}" to ${nextStatus.replace('_', ' ')}`;
     activities.push(
-      makeActivity('task', taskId, 'task_status_changed', label, nowMs, { status: existing.status }, { status: nextStatus })
+      makeActivity(
+        'task',
+        taskId,
+        'task_status_changed',
+        label,
+        nowMs,
+        { status: existing.status, project_id: existing.project_id },
+        { status: nextStatus, project_id: nextProjectId }
+      )
     );
-  } else if (projectChanged) {
+  }
+  if (projectChanged) {
+    const fromName = snapshot.projects.find((p) => p.id === existing.project_id)?.name ?? 'previous project';
     const destName = snapshot.projects.find((p) => p.id === nextProjectId)?.name ?? 'another project';
     activities.push(
       makeActivity(
         'task',
         taskId,
         'task_moved',
-        `Moved task "${updated.title}" to "${destName}"`,
+        `Moved task "${updated.title}" from "${fromName}" to "${destName}"`,
         nowMs,
         { project_id: existing.project_id },
         { project_id: nextProjectId }
       )
     );
-  } else {
+  }
+  if (nextStatus === existing.status && !projectChanged) {
     activities.push(makeActivity('task', taskId, 'task_updated', `Updated task "${updated.title}"`, nowMs));
   }
 
@@ -1421,3 +1432,177 @@ export function convertInboxToProjectMut(
     project: created.project,
   };
 }
+
+/**
+ * Restores a soft-deleted milestone into its project (must be Active, Planned, or Paused).
+ * Does not re-attach previously detached tasks, preventing invalid or unexpected task links.
+ */
+export function restoreMilestoneMut(
+  snapshot: TrakrSnapshot,
+  milestoneId: string,
+  nowMs: number = Date.now()
+): { snapshot: TrakrSnapshot; milestone: Milestone } {
+  const existing = snapshot.milestones.find((m) => m.id === milestoneId && m.deleted_at !== null);
+  if (!existing) throw new DomainError('Deleted milestone was not found.');
+  assertProjectEligible(snapshot.projects, existing.project_id, 'restore a milestone');
+
+  const activeCount = snapshot.milestones.filter(
+    (m) => m.project_id === existing.project_id && m.deleted_at === null
+  ).length;
+
+  const restoredBase: Milestone = {
+    ...existing,
+    deleted_at: null,
+    sort_order: activeCount,
+    updated_at: nowMs,
+  };
+  const reconciled = reconcileMilestoneStatus(restoredBase, snapshot.tasks, nowMs).milestone;
+
+  return {
+    snapshot: {
+      ...snapshot,
+      milestones: snapshot.milestones.map((m) => (m.id === milestoneId ? reconciled : m)),
+      activity_records: [
+        makeActivity(
+          'milestone',
+          milestoneId,
+          'milestone_restored',
+          `Restored milestone "${reconciled.name}"`,
+          nowMs,
+          { deleted_at: existing.deleted_at },
+          { deleted_at: null, project_id: reconciled.project_id }
+        ),
+        ...snapshot.activity_records,
+      ],
+    },
+    milestone: reconciled,
+  };
+}
+
+/**
+ * Restores a soft-deleted task into its project (must be Active, Planned, or Paused).
+ * If its former milestone is missing or deleted, the task is restored explicitly as a project-level
+ * task (`milestone_id: null`) and `detachedFromMilestoneName` is returned so the UI can inform the user.
+ */
+export function restoreTaskMut(
+  snapshot: TrakrSnapshot,
+  taskId: string,
+  nowMs: number = Date.now()
+): {
+  snapshot: TrakrSnapshot;
+  task: Task;
+  detachedFromMilestoneName: string | null;
+  returnedMilestoneNames: string[];
+} {
+  const existing = snapshot.tasks.find((t) => t.id === taskId && t.deleted_at !== null);
+  if (!existing) throw new DomainError('Deleted task was not found.');
+  assertProjectEligible(snapshot.projects, existing.project_id, 'restore a task');
+
+  let nextMilestoneId = existing.milestone_id;
+  let detachedFromMilestoneName: string | null = null;
+  if (nextMilestoneId) {
+    const ms = snapshot.milestones.find((m) => m.id === nextMilestoneId);
+    if (!ms || ms.deleted_at !== null || ms.project_id !== existing.project_id) {
+      detachedFromMilestoneName = ms?.name ?? 'removed milestone';
+      nextMilestoneId = null;
+    }
+  }
+
+  const restored: Task = {
+    ...existing,
+    milestone_id: nextMilestoneId,
+    deleted_at: null,
+    updated_at: nowMs,
+  };
+  const nextTasks = snapshot.tasks.map((t) => (t.id === taskId ? restored : t));
+
+  const activities: ActivityRecord[] = [
+    makeActivity(
+      'task',
+      taskId,
+      'task_restored',
+      detachedFromMilestoneName
+        ? `Restored task "${restored.title}" to project tasks (previous milestone "${detachedFromMilestoneName}" is removed)`
+        : `Restored task "${restored.title}"`,
+      nowMs,
+      { deleted_at: existing.deleted_at, project_id: existing.project_id, milestone_id: existing.milestone_id },
+      { deleted_at: null, project_id: restored.project_id, milestone_id: restored.milestone_id }
+    ),
+  ];
+
+  const returnedMilestoneNames: string[] = [];
+  const nextMilestones = snapshot.milestones.map((m) => {
+    if (m.id !== nextMilestoneId || m.deleted_at !== null) return m;
+    const rec = reconcileMilestoneStatus(m, nextTasks, nowMs);
+    if (rec.returnedToInProgress) {
+      returnedMilestoneNames.push(m.name);
+      activities.push(
+        makeActivity(
+          'milestone',
+          m.id,
+          'milestone_returned_in_progress',
+          `Milestone "${m.name}" returned to In progress because open task "${restored.title}" was restored`,
+          nowMs
+        )
+      );
+    }
+    return rec.milestone;
+  });
+
+  return {
+    snapshot: {
+      ...snapshot,
+      milestones: nextMilestones,
+      tasks: nextTasks,
+      activity_records: [...activities, ...snapshot.activity_records],
+    },
+    task: restored,
+    detachedFromMilestoneName,
+    returnedMilestoneNames,
+  };
+}
+
+/**
+ * Restores a soft-deleted Inbox item while preserving its processing/conversion state safely.
+ */
+export function restoreInboxItemMut(
+  snapshot: TrakrSnapshot,
+  itemId: string,
+  nowMs: number = Date.now()
+): { snapshot: TrakrSnapshot; item: InboxItem } {
+  const existing = snapshot.inbox_items.find((i) => i.id === itemId && i.deleted_at !== null);
+  if (!existing) throw new DomainError('Deleted Inbox item was not found.');
+
+  const validProjectId =
+    existing.project_id && snapshot.projects.some((p) => p.id === existing.project_id)
+      ? existing.project_id
+      : null;
+
+  const restored: InboxItem = {
+    ...existing,
+    project_id: validProjectId,
+    deleted_at: null,
+    updated_at: nowMs,
+  };
+
+  return {
+    snapshot: {
+      ...snapshot,
+      inbox_items: snapshot.inbox_items.map((i) => (i.id === itemId ? restored : i)),
+      activity_records: [
+        makeActivity(
+          'inbox_item',
+          itemId,
+          'inbox_restored',
+          `Restored Inbox item "${restored.content.slice(0, 50)}"`,
+          nowMs,
+          { deleted_at: existing.deleted_at },
+          { deleted_at: null, processing_status: restored.processing_status }
+        ),
+        ...snapshot.activity_records,
+      ],
+    },
+    item: restored,
+  };
+}
+

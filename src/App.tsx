@@ -9,16 +9,25 @@ import {
   type TrakrSnapshot,
 } from './domain/types';
 import { DomainError } from './domain/rules';
+import { getDeletedItemsSummary } from './domain/history';
 import { createBackupPayload } from './domain/backup';
 import { migrateSnapshot } from './data/migrations';
 import { CommitQueue } from './data/commitQueue';
 import {
+  type LegacyComparisonResult,
+  type LegacyFallbackEntry,
   SYNC_CHANNEL_NAME,
+  StoredDataCorruptError,
   type SyncMessage,
+  compareLegacyWithPrimary,
+  countSubstantiveRecords,
   createEmptySnapshot,
   downloadJsonFile,
+  formatRawCorruptExport,
   generateId,
+  importLegacyFallbackToIndexedDb,
   loadSnapshotWithMeta,
+  readLegacyFallback,
   requestPersistentStorage,
   saveSnapshotAtomic,
 } from './data/storage';
@@ -46,7 +55,10 @@ import {
   reopenProjectMut,
   reorderMilestoneMut,
   reorderTaskMut,
+  restoreInboxItemMut,
+  restoreMilestoneMut,
   restoreProjectMut,
+  restoreTaskMut,
   resumeProjectMut,
   setMainProjectMut,
   setPreferenceMut,
@@ -74,6 +86,8 @@ import { RoleSwitchModal, type RoleSwitchRequest } from './components/ui/RoleSwi
 import { CompleteProjectModal } from './components/ui/CompleteProjectModal';
 import { MobileNavPill } from './components/ui/MobileNavPill';
 import { ConfirmModal } from './components/ui/ConfirmModal';
+import { LegacyRecoveryModal } from './components/ui/LegacyRecoveryModal';
+import { TrashModal } from './components/ui/TrashModal';
 import { SyncStatusButton } from './components/ui/SyncStatusButton';
 import { FirstSignInSyncModal } from './components/ui/CloudSyncModal';
 import { useAuth } from './firebase/AuthContext';
@@ -202,8 +216,17 @@ export default function App() {
   const [snapshot, setSnapshot] = useState<TrakrSnapshot>(() => createEmptySnapshot());
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadErrorRaw, setLoadErrorRaw] = useState<{ hasRaw: boolean; raw: unknown } | null>(null);
+  const [legacyRecovery, setLegacyRecovery] = useState<{
+    entry: Exclude<LegacyFallbackEntry, { status: 'none' }>;
+    comparison: LegacyComparisonResult;
+    primaryUpdatedAt: number;
+    busy: boolean;
+    error: string | null;
+  } | null>(null);
   const [saveError, setSaveError] = useState<PendingSaveFailure | null>(null);
   const [externalSyncNotice, setExternalSyncNotice] = useState<string | null>(null);
+  const [trashOpen, setTrashOpen] = useState(false);
   const [storagePersisted, setStoragePersisted] = useState<boolean | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [toastClosing, setToastClosing] = useState(false);
@@ -271,6 +294,11 @@ export default function App() {
 
   const navigate = useCallback(
     (next: Route) => {
+      const currentTop = routeStackRef.current[routeStackRef.current.length - 1];
+      if (isFormDirtyRef.current && currentTop && getRouteKey(currentTop) !== getRouteKey(next)) {
+        setPendingNavDiscard(next);
+        return;
+      }
       setRouteTransition(next.name === 'capture' ? 'sheet' : 'push');
       setRouteStack((prev) => [...prev, next]);
       syncBrowserHash(next, 'push');
@@ -291,6 +319,11 @@ export default function App() {
 
   const setRootRoute = useCallback(
     (next: Route) => {
+      const currentTop = routeStackRef.current[routeStackRef.current.length - 1];
+      if (isFormDirtyRef.current && currentTop && getRouteKey(currentTop) !== getRouteKey(next)) {
+        setPendingNavDiscard(next);
+        return;
+      }
       setRouteTransition('tab');
       setRouteStack([next]);
       syncBrowserHash(next, 'push');
@@ -380,10 +413,10 @@ export default function App() {
         const queue = new CommitQueue({
           initialSnapshot: meta.snapshot,
           initialRevision: meta.revision,
-          save: saveSnapshotAtomic,
-          onCommitted: (nextSnap, nextRev, meta) => {
+          save: (snap, nextRev, expectedRev) => saveSnapshotAtomic(snap, nextRev, expectedRev),
+          onCommitted: (nextSnap, nextRev, commitMeta) => {
             setSnapshot(nextSnap);
-            if (!meta.silent) {
+            if (!commitMeta.silent) {
               notifyLocalCommitRef.current?.(nextSnap);
             }
             if (syncChannelRef.current) {
@@ -400,9 +433,32 @@ export default function App() {
               }
             }
           },
+          onExternalApplied: (nextSnap) => {
+            if (!mounted) return;
+            setSnapshot(nextSnap);
+            setExternalSyncNotice(null);
+          },
+          onConflict: (info) => {
+            if (!mounted) return;
+            setSaveError(null);
+            setExternalSyncNotice(info.error.message);
+          },
         });
         commitQueueRef.current = queue;
         setSnapshot(meta.snapshot);
+        setLoadErrorRaw(null);
+
+        const legacy = readLegacyFallback();
+        const comparison = compareLegacyWithPrimary(meta, legacy);
+        if (legacy.status !== 'none' && comparison !== 'use_primary') {
+          setLegacyRecovery({
+            entry: legacy,
+            comparison,
+            primaryUpdatedAt: meta.updated_at,
+            busy: false,
+            error: null,
+          });
+        }
 
         const hasSeen = getHasCompletedOnboarding(meta.snapshot);
         const hasProjects = meta.snapshot.projects.length > 0;
@@ -434,11 +490,16 @@ export default function App() {
       })
       .catch((err) => {
         if (!mounted) return;
+        if (err instanceof StoredDataCorruptError) {
+          setLoadErrorRaw({ hasRaw: true, raw: err.rawData });
+        } else {
+          setLoadErrorRaw(null);
+        }
         setLoadError(err instanceof Error ? err.message : 'Unable to open local storage.');
         setLoading(false);
       });
 
-    // Multi-tab BroadcastChannel listener
+    // Multi-tab BroadcastChannel listener: react to any other tab update (even same revision)
     if (typeof BroadcastChannel !== 'undefined') {
       try {
         const channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
@@ -448,27 +509,32 @@ export default function App() {
           if (!data || data.type !== 'snapshot_updated' || data.tabId === tabIdRef.current) {
             return;
           }
-          const currentRev = commitQueueRef.current?.getRevision() ?? 0;
-          if (data.revision <= currentRev) return;
 
           if (isFormDirtyRef.current || saveErrorRef.current) {
             setExternalSyncNotice(
               'Trakr was updated in another tab. Reload to see the latest saved data.'
             );
-          } else {
-            void loadSnapshotWithMeta()
-              .then((meta) => {
-                if (!mounted) return;
-                commitQueueRef.current?.replaceExternal(meta.snapshot, meta.revision);
-                setSnapshot(meta.snapshot);
-                setExternalSyncNotice(null);
-              })
-              .catch(() => {
-                if (mounted) {
-                  setExternalSyncNotice('Trakr was updated in another tab. Reload to sync.');
-                }
-              });
+            return;
           }
+
+          void loadSnapshotWithMeta()
+            .then((meta) => {
+              if (!mounted) return;
+              const queue = commitQueueRef.current;
+              if (!queue) return;
+              if (meta.revision >= queue.getRevision()) {
+                queue.replaceExternal(meta.snapshot, meta.revision);
+                if (!queue.isBusy()) {
+                  setSnapshot(meta.snapshot);
+                  setExternalSyncNotice(null);
+                }
+              }
+            })
+            .catch(() => {
+              if (mounted) {
+                setExternalSyncNotice('Trakr was updated in another tab. Reload to sync.');
+              }
+            });
         };
       } catch {
         // BroadcastChannel unsupported or blocked
@@ -513,6 +579,13 @@ export default function App() {
       const err = outcome.error ?? new Error('Changes could not be saved locally.');
       if (err instanceof DomainError) {
         throw err;
+      }
+
+      if (outcome.conflict) {
+        // Conflict notice is surfaced by onConflict with Reload action; never offer stale retry
+        setSaveError(null);
+        setExternalSyncNotice(err.message);
+        return { ok: false, error: err };
       }
 
       setSaveError({
@@ -590,6 +663,10 @@ export default function App() {
 
   const weeklyTarget = useMemo(() => getWeeklyTarget(snapshot), [snapshot]);
   const lastBackupExportedAt = useMemo(() => getLastBackupExportedAt(snapshot), [snapshot]);
+  const deletedItemsCount = useMemo(
+    () => getDeletedItemsSummary(snapshot).totalCount,
+    [snapshot]
+  );
 
   const unprocessedInboxCount = useMemo(
     () =>
@@ -661,6 +738,52 @@ export default function App() {
     [commitMut, setRootRoute, snapshot]
   );
 
+  const handleDownloadLegacyRaw = useCallback(() => {
+    if (!legacyRecovery) return;
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const safeKey = legacyRecovery.entry.key.replace(/[^a-zA-Z0-9_-]/g, '_');
+    downloadJsonFile(
+      `trakr-legacy-${safeKey}-${dateStamp}.json`,
+      legacyRecovery.entry.rawString
+    );
+  }, [legacyRecovery]);
+
+  const handleRecoverLegacy = useCallback(async () => {
+    if (!legacyRecovery || legacyRecovery.entry.status !== 'valid') return;
+    const queue = commitQueueRef.current;
+    if (!queue) return;
+
+    setLegacyRecovery((prev) => (prev ? { ...prev, busy: true, error: null } : null));
+    try {
+      const current = queue.getSnapshot();
+      if (countSubstantiveRecords(current) > 0) {
+        downloadSafetyBackup(current, 'trakr-pre-legacy-recovery');
+      }
+      const verified = await importLegacyFallbackToIndexedDb(
+        legacyRecovery.entry,
+        queue.getRevision()
+      );
+      queue.replaceExternal(verified.snapshot, verified.revision);
+      setSnapshot(verified.snapshot);
+      setLegacyRecovery(null);
+      setRootRoute({ name: 'home' });
+      showToast('Legacy data recovered');
+    } catch (err) {
+      setLegacyRecovery((prev) =>
+        prev
+          ? {
+              ...prev,
+              busy: false,
+              error:
+                err instanceof Error
+                  ? err.message
+                  : 'Legacy data could not be recovered. Your fallback entry was left untouched.',
+            }
+          : null
+      );
+    }
+  }, [downloadSafetyBackup, legacyRecovery, setRootRoute, showToast]);
+
   const showPrimaryNav =
     route.name === 'home' || route.name === 'projects' || route.name === 'inbox';
 
@@ -697,13 +820,35 @@ export default function App() {
       <main className="flex min-h-screen flex-col items-center justify-center bg-[#121214] p-6 text-center text-[#F2F1EE]">
         <h1 className="font-display text-2xl">Storage unavailable</h1>
         <p className="mt-2 max-w-md text-sm text-[#9A9AA2]">{loadError}</p>
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="mt-5 min-h-[48px] rounded-full bg-[#FA4A21] px-6 font-bold text-[#111111]"
-        >
-          Retry
-        </button>
+        {loadErrorRaw?.hasRaw && (
+          <p className="mt-2 max-w-md text-xs text-[#D5A76C]">
+            Your stored data has not been overwritten or deleted. Export the raw record below for recovery before making any changes.
+          </p>
+        )}
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+          {loadErrorRaw?.hasRaw && (
+            <button
+              type="button"
+              onClick={() => {
+                const dateStamp = new Date().toISOString().slice(0, 10);
+                downloadJsonFile(
+                  `trakr-corrupt-recovery-${dateStamp}.json`,
+                  formatRawCorruptExport(loadErrorRaw.raw)
+                );
+              }}
+              className="min-h-[48px] rounded-full bg-[#2A2A30] px-6 font-semibold text-[#F2F1EE] hover:bg-[#36363E]"
+            >
+              Download raw data
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="min-h-[48px] rounded-full bg-[#FA4A21] px-6 font-bold text-[#111111]"
+          >
+            Retry
+          </button>
+        </div>
       </main>
     );
   }
@@ -714,6 +859,18 @@ export default function App() {
         <WelcomeScreen
           onCreateFirst={() => void markOnboardingSeen({ name: 'create_project' })}
           onSkip={() => void markOnboardingSeen({ name: 'home' })}
+        />
+        <LegacyRecoveryModal
+          open={Boolean(legacyRecovery)}
+          entry={legacyRecovery?.entry ?? null}
+          comparison={legacyRecovery?.comparison ?? 'use_primary'}
+          primarySnapshot={snapshot}
+          primaryUpdatedAt={legacyRecovery?.primaryUpdatedAt ?? 0}
+          busy={legacyRecovery?.busy ?? false}
+          error={legacyRecovery?.error ?? null}
+          onRecover={() => void handleRecoverLegacy()}
+          onKeepCurrent={() => setLegacyRecovery(null)}
+          onDownloadRaw={handleDownloadLegacyRaw}
         />
       </div>
     );
@@ -1003,12 +1160,13 @@ export default function App() {
                   'Saved'
                 );
               }}
-              onSaveNotes={async (notes) => {
-                await commitMut(
+              onSaveNotes={async (notes) =>
+                commitMut(
                   (latest) => updateProjectMut(latest, currentProject.id, { notes }),
                   'Saved'
-                );
-              }}
+                )
+              }
+              onDirtyChange={setIsFormDirty}
               onCompleteMilestone={async (milestoneId) => {
                 await commitMut(
                   (latest) => completeMilestoneMut(latest, milestoneId),
@@ -1347,6 +1505,8 @@ export default function App() {
               weeklyTarget={weeklyTarget}
               lastBackupExportedAt={lastBackupExportedAt}
               storagePersisted={storagePersisted}
+              deletedCount={deletedItemsCount}
+              onOpenTrash={() => setTrashOpen(true)}
               user={user}
               authBusy={authBusy}
               authError={authError}
@@ -1467,6 +1627,74 @@ export default function App() {
         busy={cloudSync.choiceBusy}
         onChoose={(choice) => void cloudSync.resolveFirstSignInChoice(choice)}
         onCancel={() => void cloudSync.cancelFirstSignInPrompt()}
+      />
+
+      {/* Legacy localStorage fallback recovery modal */}
+      <LegacyRecoveryModal
+        open={Boolean(legacyRecovery)}
+        entry={legacyRecovery?.entry ?? null}
+        comparison={legacyRecovery?.comparison ?? 'use_primary'}
+        primarySnapshot={snapshot}
+        primaryUpdatedAt={legacyRecovery?.primaryUpdatedAt ?? 0}
+        busy={legacyRecovery?.busy ?? false}
+        error={legacyRecovery?.error ?? null}
+        onRecover={() => void handleRecoverLegacy()}
+        onKeepCurrent={() => setLegacyRecovery(null)}
+        onDownloadRaw={handleDownloadLegacyRaw}
+      />
+
+      {/* Recently deleted / Trash recovery modal */}
+      <TrashModal
+        open={trashOpen}
+        snapshot={snapshot}
+        onClose={() => setTrashOpen(false)}
+        onRestoreTask={async (taskId) => {
+          try {
+            const res = await commitMutWithResult((latest) => {
+              const out = restoreTaskMut(latest, taskId);
+              const message = out.detachedFromMilestoneName
+                ? `Task restored to project tasks (${out.detachedFromMilestoneName} was removed)`
+                : out.returnedMilestoneNames.length > 0
+                  ? `Task restored · ${out.returnedMilestoneNames[0]} is In progress`
+                  : 'Task restored';
+              return { snapshot: out.snapshot, value: undefined, message };
+            }, 'Task restored');
+            return res.ok ? { ok: true } : { ok: false, error: res.error?.message };
+          } catch (err) {
+            return {
+              ok: false,
+              error: err instanceof Error ? err.message : 'Task could not be restored.',
+            };
+          }
+        }}
+        onRestoreMilestone={async (milestoneId) => {
+          try {
+            const res = await commitMutWithResult((latest) => {
+              const out = restoreMilestoneMut(latest, milestoneId);
+              return { snapshot: out.snapshot, value: undefined, message: 'Milestone restored' };
+            }, 'Milestone restored');
+            return res.ok ? { ok: true } : { ok: false, error: res.error?.message };
+          } catch (err) {
+            return {
+              ok: false,
+              error: err instanceof Error ? err.message : 'Milestone could not be restored.',
+            };
+          }
+        }}
+        onRestoreInboxItem={async (itemId) => {
+          try {
+            const res = await commitMutWithResult((latest) => {
+              const out = restoreInboxItemMut(latest, itemId);
+              return { snapshot: out.snapshot, value: undefined, message: 'Inbox item restored' };
+            }, 'Inbox item restored');
+            return res.ok ? { ok: true } : { ok: false, error: res.error?.message };
+          } catch (err) {
+            return {
+              ok: false,
+              error: err instanceof Error ? err.message : 'Inbox item could not be restored.',
+            };
+          }
+        }}
       />
     </div>
   );
