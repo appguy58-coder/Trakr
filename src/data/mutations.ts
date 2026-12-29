@@ -36,6 +36,11 @@ import {
   reconcileNextAction,
   validateProjectFields,
 } from '../domain/rules';
+import {
+  type ImportedProjectDraft,
+  MAX_IMPORT_MILESTONES,
+  MAX_IMPORT_TASKS,
+} from '../domain/importMarkdown';
 import { calculateProjectProgress } from '../domain/progress';
 import { generateId } from './storage';
 
@@ -194,6 +199,7 @@ export interface CreateProjectInput {
   attention_role?: AttentionRole;
   start_date?: string | null;
   deadline?: string | null;
+  notes?: string | null;
   first_milestone_name?: string | null;
   previousMainOutcome?: PreviousMainOutcome;
   displaceSecondaryId?: string;
@@ -230,7 +236,7 @@ export function createProjectMut(
     start_date: startDate,
     deadline,
     next_action_task_id: null,
-    notes: null,
+    notes: input.notes?.trim() || null,
     created_at: nowMs,
     updated_at: nowMs,
     completed_at: null,
@@ -287,6 +293,7 @@ export function createProjectMut(
       name: input.first_milestone_name.trim(),
       description: null,
       completion_criteria: null,
+      start_date: null,
       target_date: null,
       sort_order: 0,
       status: MilestoneStatus.NotStarted,
@@ -627,14 +634,20 @@ export function createMilestoneMut(
     name: string;
     description?: string | null;
     completion_criteria?: string | null;
+    start_date?: string | null;
     target_date?: string | null;
   },
   nowMs: number = Date.now()
 ): { snapshot: TrakrSnapshot; milestone: Milestone } {
   if (!input.name.trim()) throw new DomainError('Milestone name is required.');
   assertProjectEligible(snapshot.projects, input.project_id, 'add a milestone');
+  const startDate = input.start_date || null;
   const targetDate = input.target_date || null;
+  assertValidOptionalDateOnly(startDate, 'Start date');
   assertValidOptionalDateOnly(targetDate, 'Target date');
+  if (startDate && targetDate && startDate > targetDate) {
+    throw new DomainError('Milestone start date cannot be after target date.');
+  }
 
   const existing = snapshot.milestones.filter(
     (m) => m.project_id === input.project_id && m.deleted_at === null
@@ -645,6 +658,7 @@ export function createMilestoneMut(
     name: input.name.trim(),
     description: input.description?.trim() || null,
     completion_criteria: input.completion_criteria?.trim() || null,
+    start_date: startDate,
     target_date: targetDate,
     sort_order: existing.length,
     status: MilestoneStatus.NotStarted,
@@ -669,15 +683,24 @@ export function createMilestoneMut(
 export function updateMilestoneMut(
   snapshot: TrakrSnapshot,
   milestoneId: string,
-  patch: Partial<Pick<Milestone, 'name' | 'description' | 'completion_criteria' | 'target_date'>>,
+  patch: Partial<
+    Pick<Milestone, 'name' | 'description' | 'completion_criteria' | 'start_date' | 'target_date'>
+  >,
   nowMs: number = Date.now()
 ): TrakrSnapshot {
   const target = snapshot.milestones.find((m) => m.id === milestoneId && m.deleted_at === null);
   if (!target) throw new DomainError('Milestone not found.');
   const nextName = patch.name !== undefined ? patch.name.trim() : target.name;
   if (!nextName) throw new DomainError('Milestone name is required.');
-  const nextTargetDate = patch.target_date !== undefined ? patch.target_date || null : target.target_date;
+  const nextStartDate =
+    patch.start_date !== undefined ? patch.start_date || null : (target.start_date ?? null);
+  const nextTargetDate =
+    patch.target_date !== undefined ? patch.target_date || null : target.target_date;
+  assertValidOptionalDateOnly(nextStartDate, 'Start date');
   assertValidOptionalDateOnly(nextTargetDate, 'Target date');
+  if (nextStartDate && nextTargetDate && nextStartDate > nextTargetDate) {
+    throw new DomainError('Milestone start date cannot be after target date.');
+  }
 
   const updated: Milestone = {
     ...target,
@@ -688,6 +711,7 @@ export function updateMilestoneMut(
       patch.completion_criteria !== undefined
         ? patch.completion_criteria?.trim() || null
         : target.completion_criteria,
+    start_date: nextStartDate,
     target_date: nextTargetDate,
     updated_at: nowMs,
   };
@@ -1606,3 +1630,101 @@ export function restoreInboxItemMut(
   };
 }
 
+/**
+ * Atomically imports a parsed Markdown project draft as a single new Planned project
+ * (no attention role, no next action) with all milestones and tasks built using
+ * createProjectMut, createMilestoneMut, and createTaskMut.
+ * Milestones are never marked Completed automatically, even when every task is checked.
+ */
+export function importProjectFromMarkdownMut(
+  snapshot: TrakrSnapshot,
+  draft: ImportedProjectDraft,
+  nowMs: number = Date.now()
+): {
+  snapshot: TrakrSnapshot;
+  project: Project;
+  milestones: Milestone[];
+  tasks: Task[];
+} {
+  if (draft.milestones.length > MAX_IMPORT_MILESTONES) {
+    throw new DomainError(`Too many milestones. Maximum is ${MAX_IMPORT_MILESTONES}.`);
+  }
+  if (draft.tasks.length > MAX_IMPORT_TASKS) {
+    throw new DomainError(`Too many tasks. Maximum is ${MAX_IMPORT_TASKS}.`);
+  }
+
+  let working = snapshot;
+  const createdProjectRes = createProjectMut(
+    working,
+    {
+      name: draft.name,
+      desired_outcome: draft.desired_outcome,
+      description: draft.description,
+      priority: draft.priority,
+      status: ProjectStatus.Planned,
+      attention_role: AttentionRole.None,
+      start_date: draft.start_date,
+      deadline: draft.deadline,
+      notes: draft.notes,
+    },
+    nowMs
+  );
+  working = createdProjectRes.snapshot;
+  const project = createdProjectRes.project;
+
+  const createdMilestones: Milestone[] = [];
+  for (const msDraft of draft.milestones) {
+    const msRes = createMilestoneMut(
+      working,
+      {
+        project_id: project.id,
+        name: msDraft.name,
+        start_date: msDraft.start_date,
+        target_date: msDraft.target_date,
+      },
+      nowMs
+    );
+    working = msRes.snapshot;
+    createdMilestones.push(msRes.milestone);
+  }
+
+  const createdTasks: Task[] = [];
+  for (const taskDraft of draft.tasks) {
+    if (
+      taskDraft.milestoneIndex !== null &&
+      (taskDraft.milestoneIndex < 0 || taskDraft.milestoneIndex >= createdMilestones.length)
+    ) {
+      throw new DomainError('Task references a milestone that does not exist in the import draft.');
+    }
+    const milestoneId =
+      taskDraft.milestoneIndex !== null ? createdMilestones[taskDraft.milestoneIndex].id : null;
+    const taskRes = createTaskMut(
+      working,
+      {
+        project_id: project.id,
+        milestone_id: milestoneId,
+        title: taskDraft.title,
+        priority: taskDraft.priority,
+        status: taskDraft.status,
+        due_at: taskDraft.due_at,
+        scheduled_at: taskDraft.scheduled_at,
+        setAsNextAction: false,
+      },
+      nowMs
+    );
+    working = taskRes.snapshot;
+    createdTasks.push(taskRes.task);
+  }
+
+  const createdMilestoneIds = new Set(createdMilestones.map((m) => m.id));
+  const finalMilestones = createdMilestones
+    .map((m) => working.milestones.find((w) => w.id === m.id) ?? m)
+    .filter((m) => createdMilestoneIds.has(m.id));
+
+  return {
+    snapshot: working,
+    project,
+    milestones: finalMilestones,
+    tasks: createdTasks,
+  };
+}

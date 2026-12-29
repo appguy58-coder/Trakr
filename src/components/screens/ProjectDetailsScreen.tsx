@@ -15,7 +15,9 @@ import {
   calculateProjectProgress,
   isTaskOpen,
 } from '../../domain/progress';
+import { getProjectWeekSchedule } from '../../domain/schedule';
 import { getProjectActivities } from '../../domain/history';
+import { useLocalNowMs } from '../../hooks/useLocalNowMs';
 import {
   formatDateTime,
   formatMilestoneStatus,
@@ -143,21 +145,17 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
     [notesDirty]
   );
 
-  const projectMilestones = useMemo(
-    () =>
-      milestones
-        .filter((m) => m.project_id === project.id && m.deleted_at === null)
-        .sort((a, b) => a.sort_order - b.sort_order || a.created_at - b.created_at),
-    [milestones, project.id]
+  const nowMs = useLocalNowMs();
+
+  const weekSchedule = useMemo(
+    () => getProjectWeekSchedule(project.id, milestones, tasks, nowMs),
+    [project.id, milestones, tasks, nowMs]
   );
 
-  const projectTasks = useMemo(
-    () =>
-      tasks
-        .filter((t) => t.project_id === project.id && t.deleted_at === null)
-        .sort((a, b) => a.sort_order - b.sort_order || a.created_at - b.created_at),
-    [tasks, project.id]
-  );
+  const projectMilestones = weekSchedule.allMilestones;
+  const projectTasks = weekSchedule.allTasks;
+  const visibleMilestones = weekSchedule.milestones;
+  const visibleTasks = weekSchedule.tasks;
 
   const openTasks = useMemo(() => projectTasks.filter(isTaskOpen), [projectTasks]);
 
@@ -192,7 +190,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
     .join(', ');
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 pb-24 pt-5 sm:px-6 lg:max-w-4xl lg:px-8 lg:pb-12 lg:pt-8">
+    <div className="mx-auto w-full max-w-2xl px-5 pb-28 pt-6 sm:px-8 lg:max-w-4xl lg:px-10 lg:pb-14 lg:pt-10">
       {/* Top Action Bar */}
       <header className="mb-5 flex items-center justify-between gap-3">
         <button
@@ -372,9 +370,16 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
             onClick={() => runOrConfirmDiscard(onOpenMilestones)}
             className="mb-2 flex min-h-[44px] w-full items-center justify-between text-left"
           >
-            <h2 className="font-display text-xl text-[#F2F1EE]">Milestones</h2>
-            <span className="flex items-center gap-1 text-sm font-semibold text-[#9A9AA2]">
-              Manage <ChevronRight className="h-4 w-4" />
+            <div>
+              <h2 className="font-display text-xl text-[#F2F1EE]">Milestones</h2>
+              {weekSchedule.hasSchedule && (
+                <p className="mt-0.5 text-xs font-medium text-[#9A9AA2] tabular-nums">
+                  This week · {weekSchedule.weekLabel}
+                </p>
+              )}
+            </div>
+            <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-[#9A9AA2]">
+              {weekSchedule.hasSchedule ? 'View all' : 'Manage'} <ChevronRight className="h-4 w-4" />
             </span>
           </button>
 
@@ -382,17 +387,29 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
             <p className="text-sm text-[#9A9AA2]">
               No milestones yet. Add milestones to break this project into equal-weight stages.
             </p>
+          ) : visibleMilestones.length === 0 ? (
+            <p className="text-sm text-[#9A9AA2]">
+              No milestones scheduled for this week.
+            </p>
           ) : (
             <div className="space-y-2">
-              {projectMilestones.map((m) => {
+              {visibleMilestones.map((m) => {
                 const mp = calculateMilestoneProgress(m, projectTasks);
                 const done = m.status === MilestoneStatus.Completed;
+                const dateLabel =
+                  m.start_date && m.target_date
+                    ? `${formatShortDate(m.start_date)} – ${formatShortDate(m.target_date)}`
+                    : m.start_date
+                      ? `Starts ${formatShortDate(m.start_date)}`
+                      : m.target_date
+                        ? `Target ${formatShortDate(m.target_date)}`
+                        : null;
                 return (
                   <button
                     key={m.id}
                     type="button"
                     onClick={() => runOrConfirmDiscard(() => onOpenMilestone(m.id))}
-                    className="flex min-h-[48px] w-full items-center gap-3.5 rounded-[16px] px-1 text-left transition-colors hover:bg-[#2A2A30]/50"
+                    className="flex min-h-[48px] w-full items-center gap-3.5 rounded-[16px] px-1 py-1 text-left transition-colors hover:bg-[#2A2A30]/50"
                   >
                     <span
                       aria-hidden="true"
@@ -404,9 +421,16 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                             : 'border-[3px] border-[#6A6A74]'
                       }`}
                     />
-                    <span className="text-sm font-medium text-[#F2F1EE] sm:text-base">
-                      {m.name}, {mp.label}
-                      {done ? ', completed' : m.status === MilestoneStatus.InProgress ? `, ${formatMilestoneStatus(m.status).toLowerCase()}` : ''}
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium text-[#F2F1EE] sm:text-base">
+                        {m.name}, {mp.label}
+                        {done ? ', completed' : m.status === MilestoneStatus.InProgress ? `, ${formatMilestoneStatus(m.status).toLowerCase()}` : ''}
+                      </span>
+                      {dateLabel && (
+                        <span className="block text-xs text-[#9A9AA2] tabular-nums">
+                          {dateLabel}
+                        </span>
+                      )}
                     </span>
                   </button>
                 );
@@ -422,19 +446,36 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
             onClick={() => runOrConfirmDiscard(onOpenTasks)}
             className="mb-2 flex min-h-[44px] w-full items-center justify-between text-left"
           >
-            <h2 className="font-display text-xl text-[#F2F1EE]">Tasks</h2>
-            <span className="flex items-center gap-1 text-sm font-semibold text-[#9A9AA2]">
+            <div>
+              <h2 className="font-display text-xl text-[#F2F1EE]">Tasks</h2>
+              {weekSchedule.hasSchedule && (
+                <p className="mt-0.5 text-xs font-medium text-[#9A9AA2] tabular-nums">
+                  This week · {weekSchedule.weekLabel}
+                </p>
+              )}
+            </div>
+            <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-[#9A9AA2]">
               View all <ChevronRight className="h-4 w-4" />
             </span>
           </button>
 
           {projectTasks.length === 0 ? (
             <p className="mb-4 text-sm text-[#9A9AA2]">No tasks added yet.</p>
+          ) : visibleTasks.length === 0 ? (
+            <p className="mb-4 text-sm text-[#9A9AA2]">No tasks scheduled for this week.</p>
           ) : (
             <div className="mb-4 space-y-1.5">
-              {projectTasks.slice(0, 6).map((t) => {
+              {visibleTasks.slice(0, 6).map((t) => {
                 const done = t.status === TaskStatus.Completed;
                 const cancelled = t.status === TaskStatus.Cancelled;
+                const taskDateLabel =
+                  t.scheduled_at && t.due_at
+                    ? `${formatShortDate(t.scheduled_at)} – ${formatShortDate(t.due_at)}`
+                    : t.scheduled_at
+                      ? `Scheduled ${formatShortDate(t.scheduled_at)}`
+                      : t.due_at
+                        ? `Due ${formatShortDate(t.due_at)}`
+                        : null;
                 return (
                   <div
                     key={t.id}
@@ -468,17 +509,24 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                       }`}
                     >
                       <span className="block truncate">{t.title}</span>
+                      {weekSchedule.hasSchedule && taskDateLabel && (
+                        <span className="block truncate text-xs font-normal text-[#9A9AA2] tabular-nums">
+                          {taskDateLabel}
+                        </span>
+                      )}
                     </button>
                   </div>
                 );
               })}
-              {projectTasks.length > 6 && (
+              {visibleTasks.length > 6 && (
                 <button
                   type="button"
                   onClick={() => runOrConfirmDiscard(onOpenTasks)}
                   className="pt-1 text-xs font-semibold text-[#53C9F0] hover:underline"
                 >
-                  Show all {projectTasks.length} tasks
+                  {weekSchedule.hasSchedule
+                    ? `Show all ${visibleTasks.length} tasks this week`
+                    : `Show all ${visibleTasks.length} tasks`}
                 </button>
               )}
             </div>

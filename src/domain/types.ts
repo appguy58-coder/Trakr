@@ -74,6 +74,7 @@ export interface Milestone {
   name: string;
   description: string | null;
   completion_criteria: string | null;
+  start_date?: string | null; // YYYY-MM-DD (optional for backward compatibility)
   target_date: string | null; // YYYY-MM-DD
   sort_order: number;
   status: MilestoneStatus;

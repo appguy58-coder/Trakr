@@ -209,6 +209,7 @@ export function validateSnapshotIntegrity(
     if (
       !isNullableString(m.description) ||
       !isNullableString(m.completion_criteria) ||
+      !isNullableDateOnly(m.start_date) ||
       !isNullableDateOnly(m.target_date)
     ) {
       return { ok: false, error: `${label} milestone "${m.name}" has invalid fields.` };

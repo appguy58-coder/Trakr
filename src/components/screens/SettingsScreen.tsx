@@ -100,7 +100,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   };
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 pb-20 pt-5 sm:px-6 lg:max-w-4xl lg:px-8 lg:pb-12 lg:pt-8">
+    <div className="mx-auto w-full max-w-2xl px-5 pb-24 pt-6 sm:px-8 lg:max-w-4xl lg:px-10 lg:pb-14 lg:pt-10">
       <header className="mb-5 flex items-center justify-between gap-4">
         <h1 className="font-display text-3xl tracking-tight text-[#F2F1EE]">Settings</h1>
         <button

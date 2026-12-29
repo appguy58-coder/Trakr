@@ -123,6 +123,7 @@ function toMilestoneDoc(uid: string, m: Milestone, isCreate: boolean): Record<st
     name: truncateString(m.name.trim() || 'Untitled milestone', LIMITS.milestoneNameMax),
     description: sanitizeNullableString(m.description, LIMITS.milestoneDescMax),
     completion_criteria: sanitizeNullableString(m.completion_criteria, LIMITS.milestoneCriteriaMax),
+    start_date: sanitizeNullableDateOnly(m.start_date ?? null),
     target_date: sanitizeNullableDateOnly(m.target_date),
     sort_order: clampSortOrder(m.sort_order),
     status: m.status,
@@ -152,6 +153,7 @@ function fromMilestoneDoc(data: DocumentData): Milestone {
     description: typeof data.description === 'string' ? data.description : null,
     completion_criteria:
       typeof data.completion_criteria === 'string' ? data.completion_criteria : null,
+    start_date: typeof data.start_date === 'string' ? data.start_date : null,
     target_date: typeof data.target_date === 'string' ? data.target_date : null,
     sort_order: typeof data.sort_order === 'number' ? data.sort_order : 0,
     status: data.status,

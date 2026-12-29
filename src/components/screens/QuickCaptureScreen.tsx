@@ -107,7 +107,7 @@ export const QuickCaptureScreen: React.FC<QuickCaptureScreenProps> = ({
   };
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-2rem)] w-full max-w-2xl flex-col px-4 pb-10 pt-5 sm:px-6 lg:max-w-3xl lg:px-8 lg:pt-8">
+    <div className="mx-auto flex min-h-[calc(100vh-2rem)] w-full max-w-2xl flex-col px-5 pb-12 pt-6 sm:px-8 lg:max-w-3xl lg:px-10 lg:pb-14 lg:pt-10">
       <header className="mb-5 flex items-center justify-between gap-4">
         <h1 className="font-display text-3xl tracking-tight text-[#F2F1EE]">Capture</h1>
         <button

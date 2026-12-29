@@ -18,6 +18,7 @@ interface ProjectsScreenProps {
   tasks: Task[];
   onOpenProject: (projectId: string) => void;
   onCreateProject: () => void;
+  onImportProject: () => void;
 }
 
 const STATUS_TABS: { id: ProjectStatus; label: string }[] = [
@@ -47,6 +48,7 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
   tasks,
   onOpenProject,
   onCreateProject,
+  onImportProject,
 }) => {
   const [statusFilter, setStatusFilter] = useState<ProjectStatus>(ProjectStatus.Active);
   const [showSearch, setShowSearch] = useState(false);
@@ -102,7 +104,7 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
   }, [projects, query, sortBy, statusFilter]);
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 pb-28 pt-5 sm:px-6 lg:max-w-5xl lg:px-8 lg:pb-12 lg:pt-8">
+    <div className="mx-auto w-full max-w-2xl px-5 pb-28 pt-6 sm:px-8 lg:max-w-5xl lg:px-10 lg:pb-14 lg:pt-10">
       <header className="mb-5 flex items-center justify-between gap-4">
         <h1 className="font-display text-3xl tracking-tight text-[#F2F1EE]">Projects</h1>
         <button
@@ -261,13 +263,22 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={onCreateProject}
-        className="mt-5 min-h-[54px] w-full rounded-full bg-[#2A2A30] px-6 text-base font-semibold text-[#F2F1EE] transition-colors hover:bg-[#36363E]"
-      >
-        New project
-      </button>
+      <div className="mt-5 flex flex-row gap-3">
+        <button
+          type="button"
+          onClick={onCreateProject}
+          className="min-h-[54px] flex-1 rounded-full bg-[#2A2A30] px-6 text-base font-semibold text-[#F2F1EE] transition-colors hover:bg-[#36363E]"
+        >
+          New project
+        </button>
+        <button
+          type="button"
+          onClick={onImportProject}
+          className="min-h-[54px] flex-1 rounded-full bg-[#1D1D21] px-6 text-base font-semibold text-[#F2F1EE] transition-colors hover:bg-[#2A2A30]"
+        >
+          Import
+        </button>
+      </div>
     </div>
   );
 };

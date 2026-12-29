@@ -91,9 +91,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const dotsCount = Math.min(4, Math.max(0, reachedMilestones > 0 ? Math.min(4, reachedMilestones) : 0));
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 pb-24 pt-3.5 sm:px-6 lg:max-w-5xl lg:px-8 lg:pb-12 lg:pt-8">
+    <div className="mx-auto w-full max-w-2xl px-5 pb-28 pt-6 sm:px-8 lg:max-w-5xl lg:px-10 lg:pb-14 lg:pt-10">
       {/* Compact Header (mobile & desktop) */}
-      <header className="mb-3.5 flex items-center justify-between gap-4 lg:mb-7">
+      <header className="mb-5 flex items-center justify-between gap-4 lg:mb-7">
         <h1 className="font-display text-3xl tracking-tight text-[#F2F1EE] lg:hidden">Trakr</h1>
         <h1 className="hidden font-display text-3xl tracking-tight text-[#F2F1EE] lg:block">Home</h1>
 
@@ -130,15 +130,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       </header>
 
       {/* EXACTLY THREE CARDS: Overview, Main Project, Secondary Projects */}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12 lg:gap-5">
+      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12 lg:gap-5">
         {/* Card 1: Overview (two side-by-side modules, non-clickable per 02 §4) */}
         <section
           aria-label="Weekly Overview"
           data-testid="home-card-overview"
-          className="grid grid-cols-2 gap-3 lg:col-span-12 lg:gap-5"
+          className="grid grid-cols-2 gap-3.5 lg:col-span-12 lg:gap-5"
         >
           {/* Module 1: Weekly clock */}
-          <div className="home-glow-cyan flex min-h-[186px] flex-col items-center justify-between rounded-[30px] p-3.5 text-center sm:min-h-[236px] sm:rounded-[36px] sm:p-6">
+          <div className="home-glow-cyan flex min-h-[186px] flex-col items-center justify-between rounded-[30px] p-4 text-center sm:min-h-[236px] sm:rounded-[36px] sm:p-6">
             <div className="flex flex-1 items-center justify-center">
               <WeeklyClock completed={weeklyCompleted} target={weeklyTarget} />
             </div>
@@ -153,7 +153,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </div>
 
           {/* Module 2: Milestones readout */}
-          <div className="home-glow-lime flex min-h-[186px] flex-col items-center justify-between rounded-[30px] p-3.5 text-center sm:min-h-[236px] sm:rounded-[36px] sm:p-6">
+          <div className="home-glow-lime flex min-h-[186px] flex-col items-center justify-between rounded-[30px] p-4 text-center sm:min-h-[236px] sm:rounded-[36px] sm:p-6">
             <div className="flex flex-1 flex-col items-center justify-center">
               <span className="font-display text-[clamp(3.1rem,10vw,5.4rem)] leading-[0.88] text-[#F2F1EE] tabular-nums">
                 {reachedMilestones}
@@ -335,7 +335,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 key={project.id}
                 type="button"
                 onClick={() => onOpenProject(project.id)}
-                className={`${glowClass} flex min-h-[138px] flex-col justify-between rounded-[28px] p-4 text-left transition-transform active:scale-[0.99] hover:brightness-110 sm:min-h-[154px] sm:rounded-[36px] sm:p-6`}
+                className={`${glowClass} flex min-h-[138px] flex-col justify-between rounded-[28px] p-5 text-left transition-transform active:scale-[0.99] hover:brightness-110 sm:min-h-[154px] sm:rounded-[36px] sm:p-6`}
               >
                 <div>
                   <span className="text-xs font-medium text-[#E5E4E1]">Secondary</span>

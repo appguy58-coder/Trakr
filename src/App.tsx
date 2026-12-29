@@ -50,6 +50,7 @@ import {
   getHasCompletedOnboarding,
   getLastBackupExportedAt,
   getWeeklyTarget,
+  importProjectFromMarkdownMut,
   pauseProjectMut,
   reopenMilestoneMut,
   reopenProjectMut,
@@ -74,6 +75,7 @@ import { WelcomeScreen } from './components/screens/WelcomeScreen';
 import { HomeScreen } from './components/screens/HomeScreen';
 import { ProjectsScreen } from './components/screens/ProjectsScreen';
 import { ProjectFormScreen } from './components/screens/ProjectFormScreen';
+import { ImportMarkdownScreen } from './components/screens/ImportMarkdownScreen';
 import { ProjectDetailsScreen } from './components/screens/ProjectDetailsScreen';
 import { MilestonesScreen } from './components/screens/MilestonesScreen';
 import { MilestoneEditorScreen } from './components/screens/MilestoneEditorScreen';
@@ -98,6 +100,7 @@ type Route =
   | { name: 'home' }
   | { name: 'projects' }
   | { name: 'create_project'; presetRole?: AttentionRole }
+  | { name: 'import_project' }
   | { name: 'edit_project'; projectId: string }
   | { name: 'project_details'; projectId: string }
   | { name: 'milestones'; projectId: string }
@@ -122,6 +125,8 @@ function routeToHash(route: Route): string {
       return route.presetRole
         ? `#/projects/new?role=${encodeURIComponent(route.presetRole)}`
         : '#/projects/new';
+    case 'import_project':
+      return '#/projects/import';
     case 'edit_project':
       return `#/projects/${encodeURIComponent(route.projectId)}/edit`;
     case 'project_details':
@@ -168,6 +173,9 @@ function parseHashToRoute(hash: string): Route | null {
       const presetRole =
         role === AttentionRole.Main || role === AttentionRole.Secondary ? role : undefined;
       return { name: 'create_project', presetRole };
+    }
+    if (segments[1] === 'import') {
+      return { name: 'import_project' };
     }
     const projectId = segments[1];
     if (segments.length === 2) return { name: 'project_details', projectId };
@@ -1000,41 +1008,45 @@ export default function App() {
       <main className="min-w-0 flex-1 overflow-x-clip">
         {/* Honest persistent save-error banner with safe retry */}
         {saveError && (
-          <div
-            role="alert"
-            className="motion-fade-up mx-auto mt-3 flex max-w-2xl items-center justify-between gap-3 rounded-[18px] bg-[#E08E89]/20 px-4 py-3 text-sm text-[#F2F1EE] lg:max-w-4xl"
-          >
-            <span>Not saved yet: {saveError.message}</span>
-            <button
-              type="button"
-              onClick={() => void saveError.retry()}
-              className="min-h-[38px] shrink-0 rounded-full bg-[#F2F1EE] px-4 text-xs font-bold text-[#111111]"
+          <div className="mx-auto mt-4 max-w-2xl px-5 sm:px-8 lg:max-w-4xl lg:px-10">
+            <div
+              role="alert"
+              className="motion-fade-up flex items-center justify-between gap-3 rounded-[18px] bg-[#E08E89]/20 px-4 py-3 text-sm text-[#F2F1EE]"
             >
-              Retry
-            </button>
+              <span>Not saved yet: {saveError.message}</span>
+              <button
+                type="button"
+                onClick={() => void saveError.retry()}
+                className="min-h-[38px] shrink-0 rounded-full bg-[#F2F1EE] px-4 text-xs font-bold text-[#111111]"
+              >
+                Retry
+              </button>
+            </div>
           </div>
         )}
 
         {/* Multi-tab sync notice when another tab saved while editing */}
         {externalSyncNotice && (
-          <div
-            role="status"
-            className="motion-fade-up mx-auto mt-3 flex max-w-2xl items-center justify-between gap-3 rounded-[18px] bg-[#53C9F0]/15 px-4 py-3 text-sm text-[#F2F1EE] lg:max-w-4xl"
-          >
-            <span>{externalSyncNotice}</span>
-            <button
-              type="button"
-              onClick={() => void reloadFromIndexedDb()}
-              className="min-h-[38px] shrink-0 rounded-full bg-[#F2F1EE] px-4 text-xs font-bold text-[#111111]"
+          <div className="mx-auto mt-4 max-w-2xl px-5 sm:px-8 lg:max-w-4xl lg:px-10">
+            <div
+              role="status"
+              className="motion-fade-up flex items-center justify-between gap-3 rounded-[18px] bg-[#53C9F0]/15 px-4 py-3 text-sm text-[#F2F1EE]"
             >
-              Reload
-            </button>
+              <span>{externalSyncNotice}</span>
+              <button
+                type="button"
+                onClick={() => void reloadFromIndexedDb()}
+                className="min-h-[38px] shrink-0 rounded-full bg-[#F2F1EE] px-4 text-xs font-bold text-[#111111]"
+              >
+                Reload
+              </button>
+            </div>
           </div>
         )}
 
         {/* Subtle offline banner when offline */}
         {!isOnline && (
-          <div className="motion-fade-up mx-auto mt-2 max-w-2xl px-4 lg:max-w-4xl">
+          <div className="motion-fade-up mx-auto mt-3 max-w-2xl px-5 sm:px-8 lg:max-w-4xl lg:px-10">
             <p className="rounded-[14px] bg-[#1D1D21] px-4 py-2 text-xs font-medium text-[#D5A76C]">
               Offline — all Trakr features continue saving locally.
             </p>
@@ -1043,7 +1055,7 @@ export default function App() {
 
         <div key={routeKey} className={`screen-stage screen-enter-${routeTransition}`}>
           {missingRouteEntity && (
-            <div className="mx-auto max-w-lg px-4 py-20 text-center">
+            <div className="mx-auto max-w-lg px-5 py-20 text-center sm:px-8 lg:px-10">
               <h1 className="font-display text-2xl text-[#F2F1EE]">
                 This {missingRouteEntity} is no longer available
               </h1>
@@ -1085,6 +1097,37 @@ export default function App() {
               tasks={snapshot.tasks}
               onOpenProject={(projectId) => navigate({ name: 'project_details', projectId })}
               onCreateProject={() => navigate({ name: 'create_project' })}
+              onImportProject={() => navigate({ name: 'import_project' })}
+            />
+          )}
+
+          {!missingRouteEntity && route.name === 'import_project' && (
+            <ImportMarkdownScreen
+              existingProjects={snapshot.projects}
+              onCancel={goBack}
+              onDirtyChange={setIsFormDirty}
+              onCreateProject={async (draft) => {
+                try {
+                  const res = await commitMutWithResult((latest) => {
+                    const created = importProjectFromMarkdownMut(latest, draft);
+                    return { snapshot: created.snapshot, value: created.project.id };
+                  }, 'Project imported');
+                  if (res.ok && res.value) {
+                    setIsFormDirty(false);
+                    replaceTop({ name: 'project_details', projectId: res.value });
+                    return { ok: true };
+                  }
+                  return {
+                    ok: false,
+                    error: res.error?.message || 'Changes could not be saved locally.',
+                  };
+                } catch (err) {
+                  return {
+                    ok: false,
+                    error: err instanceof Error ? err.message : 'Unable to import project.',
+                  };
+                }
+              }}
             />
           )}
 

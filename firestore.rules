@@ -163,7 +163,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId', 'id', 'project_id', 'name', 'description', 'completion_criteria',
-          'target_date', 'sort_order', 'status', 'clientCreatedAt', 'clientUpdatedAt',
+          'start_date', 'target_date', 'sort_order', 'status', 'clientCreatedAt', 'clientUpdatedAt',
           'completed_at', 'deleted_at', 'createdAt', 'updatedAt'
         ])
         && data.ownerId == userId
@@ -172,6 +172,7 @@ service cloud.firestore {
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
         && isNullableString(data.description, 2000)
         && isNullableString(data.completion_criteria, 1000)
+        && isNullableDateOnly(data.get('start_date', null))
         && isNullableDateOnly(data.target_date)
         && data.sort_order is int && data.sort_order >= -1000 && data.sort_order <= 100000
         && isValidMilestoneStatus(data.status)
@@ -355,7 +356,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'name', 'description', 'completion_criteria', 'target_date',
+          'name', 'description', 'completion_criteria', 'start_date', 'target_date',
           'sort_order', 'status', 'clientUpdatedAt', 'completed_at',
           'deleted_at', 'updatedAt'
         ]);

@@ -20,6 +20,7 @@ interface MilestoneEditorScreenProps {
     name: string;
     description: string | null;
     completion_criteria: string | null;
+    start_date: string | null;
     target_date: string | null;
   }) => Promise<boolean>;
   onReorder?: (direction: 'up' | 'down') => Promise<void>;
@@ -45,6 +46,7 @@ export const MilestoneEditorScreen: React.FC<MilestoneEditorScreenProps> = ({
   const [name, setName] = useState(milestone?.name ?? '');
   const [description, setDescription] = useState(milestone?.description ?? '');
   const [criteria, setCriteria] = useState(milestone?.completion_criteria ?? '');
+  const [startDate, setStartDate] = useState(milestone?.start_date ?? '');
   const [targetDate, setTargetDate] = useState(milestone?.target_date ?? '');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -57,10 +59,11 @@ export const MilestoneEditorScreen: React.FC<MilestoneEditorScreenProps> = ({
 
   const isDirty =
     mode === 'create'
-      ? Boolean(name.trim() || description.trim() || criteria.trim() || targetDate)
+      ? Boolean(name.trim() || description.trim() || criteria.trim() || startDate || targetDate)
       : name !== (milestone?.name ?? '') ||
         description !== (milestone?.description ?? '') ||
         criteria !== (milestone?.completion_criteria ?? '') ||
+        startDate !== (milestone?.start_date ?? '') ||
         targetDate !== (milestone?.target_date ?? '');
 
   useEffect(() => {
@@ -82,6 +85,10 @@ export const MilestoneEditorScreen: React.FC<MilestoneEditorScreenProps> = ({
       setError('Milestone name is required.');
       return;
     }
+    if (startDate && targetDate && startDate > targetDate) {
+      setError('Start date cannot be after target date.');
+      return;
+    }
     setError(null);
     setSubmitting(true);
     try {
@@ -89,6 +96,7 @@ export const MilestoneEditorScreen: React.FC<MilestoneEditorScreenProps> = ({
         name: name.trim(),
         description: description.trim() || null,
         completion_criteria: criteria.trim() || null,
+        start_date: startDate || null,
         target_date: targetDate || null,
       });
       if (ok) {
@@ -104,7 +112,7 @@ export const MilestoneEditorScreen: React.FC<MilestoneEditorScreenProps> = ({
   };
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 pb-16 pt-5 sm:px-6 lg:max-w-3xl lg:px-8 lg:pt-8">
+    <div className="mx-auto w-full max-w-2xl px-5 pb-20 pt-6 sm:px-8 lg:max-w-3xl lg:px-10 lg:pb-14 lg:pt-10">
       <header className="mb-6 flex items-center justify-between gap-4">
         <h1 className="font-display text-3xl tracking-tight text-[#F2F1EE]">
           {mode === 'create' ? 'New milestone' : 'Edit milestone'}
@@ -228,17 +236,31 @@ export const MilestoneEditorScreen: React.FC<MilestoneEditorScreenProps> = ({
           />
         </div>
 
-        <div>
-          <label htmlFor="ms-date" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
-            Target date (optional)
-          </label>
-          <input
-            id="ms-date"
-            type="date"
-            value={targetDate}
-            onChange={(e) => setTargetDate(e.target.value)}
-            className="min-h-[52px] w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] px-4 text-sm text-[#F2F1EE]"
-          />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="ms-start-date" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
+              Start date (optional)
+            </label>
+            <input
+              id="ms-start-date"
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="min-h-[52px] w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] px-4 text-sm text-[#F2F1EE]"
+            />
+          </div>
+          <div>
+            <label htmlFor="ms-date" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
+              Target date (optional)
+            </label>
+            <input
+              id="ms-date"
+              type="date"
+              value={targetDate}
+              onChange={(e) => setTargetDate(e.target.value)}
+              className="min-h-[52px] w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] px-4 text-sm text-[#F2F1EE]"
+            />
+          </div>
         </div>
 
         {mode === 'edit' && onReorder && totalCount > 1 && (

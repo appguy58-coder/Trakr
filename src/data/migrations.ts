@@ -144,6 +144,7 @@ export function migrateSnapshot(
         ...m,
         description: m.description ?? null,
         completion_criteria: m.completion_criteria ?? null,
+        start_date: m.start_date ?? null,
         target_date: m.target_date ?? null,
         sort_order: typeof m.sort_order === 'number' ? m.sort_order : 0,
         completed_at: m.completed_at ?? null,

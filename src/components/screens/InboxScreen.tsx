@@ -175,7 +175,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
   };
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 pb-28 pt-5 sm:px-6 lg:max-w-4xl lg:px-8 lg:pb-12 lg:pt-8">
+    <div className="mx-auto w-full max-w-2xl px-5 pb-28 pt-6 sm:px-8 lg:max-w-4xl lg:px-10 lg:pb-14 lg:pt-10">
       <header className="mb-5 flex items-center justify-between gap-4">
         <h1 className="font-display text-3xl tracking-tight text-[#F2F1EE]">Inbox</h1>
         <button
@@ -189,7 +189,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
 
       {/* Filter pills covering every Inbox type */}
       <div
-        className="no-scrollbar -mx-4 mb-4 flex flex-nowrap gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0"
+        className="no-scrollbar -mx-5 mb-4 flex flex-nowrap gap-2 overflow-x-auto px-5 sm:mx-0 sm:px-0"
         role="tablist"
         aria-label="Filter inbox items"
       >

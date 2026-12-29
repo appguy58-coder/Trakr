@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   type Milestone,
   MilestoneStatus,
@@ -6,7 +6,9 @@ import {
   type Task,
 } from '../../domain/types';
 import { calculateMilestoneProgress, calculateProjectProgress } from '../../domain/progress';
-import { formatMilestoneStatus } from '../../utils/format';
+import { getProjectWeekSchedule } from '../../domain/schedule';
+import { useLocalNowMs } from '../../hooks/useLocalNowMs';
+import { formatMilestoneStatus, formatShortDate } from '../../utils/format';
 
 interface MilestonesScreenProps {
   project: Project;
@@ -27,13 +29,21 @@ export const MilestonesScreen: React.FC<MilestonesScreenProps> = ({
   onEditMilestone,
   onCompleteMilestone,
 }) => {
-  const projectMilestones = useMemo(
-    () =>
-      milestones
-        .filter((m) => m.project_id === project.id && m.deleted_at === null)
-        .sort((a, b) => a.sort_order - b.sort_order || a.created_at - b.created_at),
-    [milestones, project.id]
+  const nowMs = useLocalNowMs();
+  const [scopeOverride, setScopeOverride] = useState<'week' | 'all' | null>(null);
+
+  const weekSchedule = useMemo(
+    () => getProjectWeekSchedule(project.id, milestones, tasks, nowMs),
+    [project.id, milestones, tasks, nowMs]
   );
+
+  const activeScope: 'week' | 'all' = weekSchedule.hasSchedule
+    ? (scopeOverride ?? 'week')
+    : 'all';
+
+  const projectMilestones = weekSchedule.allMilestones;
+  const visibleMilestones =
+    activeScope === 'week' ? weekSchedule.milestones : projectMilestones;
 
   const progress = useMemo(
     () => calculateProjectProgress(project, milestones, tasks),
@@ -45,7 +55,7 @@ export const MilestonesScreen: React.FC<MilestonesScreenProps> = ({
   ).length;
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 pb-24 pt-5 sm:px-6 lg:max-w-4xl lg:px-8 lg:pb-12 lg:pt-8">
+    <div className="mx-auto w-full max-w-2xl px-5 pb-28 pt-6 sm:px-8 lg:max-w-4xl lg:px-10 lg:pb-14 lg:pt-10">
       <header className="mb-5 flex items-start justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl tracking-tight text-[#F2F1EE]">Milestones</h1>
@@ -75,6 +85,39 @@ export const MilestonesScreen: React.FC<MilestonesScreenProps> = ({
         </p>
       </section>
 
+      {weekSchedule.hasSchedule && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs font-medium text-[#9A9AA2] tabular-nums">
+            {activeScope === 'week'
+              ? `This week · ${weekSchedule.weekLabel}`
+              : `All ${projectMilestones.length} milestone${projectMilestones.length === 1 ? '' : 's'}`}
+          </p>
+          <div className="flex gap-2" role="tablist" aria-label="Milestone schedule scope">
+            {(
+              [
+                { id: 'week', label: 'This week' },
+                { id: 'all', label: 'All' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activeScope === tab.id}
+                onClick={() => setScopeOverride(tab.id)}
+                className={`min-h-[38px] rounded-full px-4 text-xs font-semibold transition-colors ${
+                  activeScope === tab.id
+                    ? 'bg-[#F2F1EE] text-[#111111]'
+                    : 'bg-[#2A2A30] text-[#F2F1EE] hover:bg-[#36363E]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {projectMilestones.length === 0 ? (
         <div className="rounded-[28px] bg-[#1D1D21] p-8 text-center">
           <p className="font-display text-lg text-[#F2F1EE]">No milestones yet</p>
@@ -82,13 +125,28 @@ export const MilestonesScreen: React.FC<MilestonesScreenProps> = ({
             Milestones are equally weighted stages inside a project.
           </p>
         </div>
+      ) : visibleMilestones.length === 0 ? (
+        <div className="rounded-[28px] bg-[#1D1D21] p-8 text-center">
+          <p className="font-display text-lg text-[#F2F1EE]">No milestones this week</p>
+          <p className="mt-2 text-sm text-[#9A9AA2]">
+            Nothing is scheduled for {weekSchedule.weekLabel}. Switch to All to review other weeks.
+          </p>
+        </div>
       ) : (
-        <div className="space-y-3.5">
-          {projectMilestones.map((m) => {
+        <div key={`ms-${activeScope}`} className="motion-fade-up space-y-3.5">
+          {visibleMilestones.map((m) => {
             const mp = calculateMilestoneProgress(m, tasks);
             const isCompleted = m.status === MilestoneStatus.Completed;
             const barColor = isCompleted ? 'bg-[#C6F21A]' : 'bg-[#53C9F0]';
             const fillWidth = mp.displayPercent ?? 0;
+            const dateLabel =
+              m.start_date && m.target_date
+                ? `${formatShortDate(m.start_date)} – ${formatShortDate(m.target_date)}`
+                : m.start_date
+                  ? `Starts ${formatShortDate(m.start_date)}`
+                  : m.target_date
+                    ? `Target ${formatShortDate(m.target_date)}`
+                    : null;
 
             return (
               <div key={m.id} className="rounded-[28px] bg-[#1D1D21] p-5 sm:p-6">
@@ -109,6 +167,9 @@ export const MilestonesScreen: React.FC<MilestonesScreenProps> = ({
                                 : ''
                             }`}
                       </p>
+                      {dateLabel && (
+                        <p className="mt-0.5 text-xs text-[#9A9AA2] tabular-nums">{dateLabel}</p>
+                      )}
                     </div>
                     <span
                       className={`shrink-0 font-display tabular-nums ${
