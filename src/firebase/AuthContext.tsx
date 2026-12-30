@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { auth, formatFriendlySyncError, googleProvider, testConnection } from './config';
+import { auth, formatFriendlySyncError, googleProvider } from './config';
 
 interface AuthContextValue {
   user: User | null;
@@ -21,7 +21,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
-    void testConnection();
     const unsub = onAuthStateChanged(
       auth,
       (nextUser) => {

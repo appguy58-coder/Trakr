@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist dev-dist",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/domain/domain.test.ts src/domain/sync.test.ts src/domain/importMarkdown.test.ts src/domain/schedule.test.ts src/data/mvp1.test.ts src/data/fixes.test.ts src/data/p0p1.test.ts src/data/p2p3.test.ts"
+    "test": "tsx --test src/domain/domain.test.ts src/domain/sync.test.ts src/domain/importMarkdown.test.ts src/domain/schedule.test.ts src/domain/nextAction.test.ts src/data/mvp1.test.ts src/data/fixes.test.ts src/data/p0p1.test.ts src/data/p2p3.test.ts"
   },
   "dependencies": {
     "@fontsource/archivo": "^6.0.1",

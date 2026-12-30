@@ -23,11 +23,11 @@ interface QuickCaptureScreenProps {
   }) => Promise<boolean>;
 }
 
-const CAPTURE_TYPES: { id: InboxItemType; label: string }[] = [
-  { id: InboxItemType.Idea, label: 'Idea' },
-  { id: InboxItemType.Task, label: 'Task' },
-  { id: InboxItemType.Proposal, label: 'Proposal' },
-  { id: InboxItemType.Reminder, label: 'Reminder' },
+const CAPTURE_TYPES: { id: InboxItemType; label: string; activeClass: string }[] = [
+  { id: InboxItemType.Idea, label: 'Idea', activeClass: 'border-[#FF4B1F]/60 bg-[#FF4B1F] text-[#111114]' },
+  { id: InboxItemType.Task, label: 'Task', activeClass: 'border-[#42C5EB]/60 bg-[#42C5EB] text-[#111114]' },
+  { id: InboxItemType.Proposal, label: 'Proposal', activeClass: 'border-[#8957F5]/60 bg-[#8957F5] text-[#F5F4F1]' },
+  { id: InboxItemType.Reminder, label: 'Reminder', activeClass: 'border-[#C1F000]/60 bg-[#C1F000] text-[#111114]' },
 ];
 
 export const QuickCaptureScreen: React.FC<QuickCaptureScreenProps> = ({
@@ -109,11 +109,11 @@ export const QuickCaptureScreen: React.FC<QuickCaptureScreenProps> = ({
   return (
     <div className="mx-auto flex min-h-[calc(100vh-2rem)] w-full max-w-2xl flex-col px-5 pb-12 pt-6 sm:px-8 lg:max-w-3xl lg:px-10 lg:pb-14 lg:pt-10">
       <header className="mb-5 flex items-center justify-between gap-4">
-        <h1 className="font-display text-3xl tracking-tight text-[#F2F1EE]">Capture</h1>
+        <h1 className="font-display text-3xl tracking-tight text-[#F5F4F1]">Capture</h1>
         <button
           type="button"
           onClick={handleCloseClick}
-          className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E]"
+          className="min-h-[44px] rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] hover:bg-[#34343C]"
         >
           Close
         </button>
@@ -121,7 +121,7 @@ export const QuickCaptureScreen: React.FC<QuickCaptureScreenProps> = ({
 
       <form onSubmit={handleSubmit} className="flex flex-1 flex-col gap-5" noValidate>
         <div>
-          <span className="mb-2.5 block text-sm font-semibold text-[#F2F1EE]">Type</span>
+          <span className="mb-2.5 block text-sm font-semibold text-[#F5F4F1]">Type</span>
           <div className="flex flex-wrap gap-2">
             {CAPTURE_TYPES.map((t) => (
               <button
@@ -131,10 +131,10 @@ export const QuickCaptureScreen: React.FC<QuickCaptureScreenProps> = ({
                   setType(t.id);
                   if (t.id !== InboxItemType.Task) setDirectToProject(false);
                 }}
-                className={`min-h-[46px] flex-1 rounded-full px-4 text-sm font-semibold transition-colors sm:flex-none sm:px-6 ${
+                className={`min-h-[46px] flex-1 rounded-full border px-4 text-sm font-bold transition-all sm:flex-none sm:px-6 ${
                   type === t.id
-                    ? 'bg-[#F2F1EE] text-[#111111]'
-                    : 'bg-[#2A2A30] text-[#F2F1EE] hover:bg-[#36363E]'
+                    ? t.activeClass
+                    : 'border-white/[0.06] bg-[#24242B] text-[#F5F4F1] hover:bg-[#34343C]'
                 }`}
               >
                 {t.label}
@@ -146,15 +146,15 @@ export const QuickCaptureScreen: React.FC<QuickCaptureScreenProps> = ({
         {error && (
           <div
             role="alert"
-            className="rounded-[20px] border border-[#E08E89]/60 bg-[#E08E89]/15 px-4 py-3 text-sm font-medium text-[#F2F1EE]"
+            className="rounded-[20px] border border-[#E07670]/50 bg-[#E07670]/14 px-4 py-3 text-sm font-medium text-[#F5F4F1]"
           >
             {error}
           </div>
         )}
 
-        {/* Orange-framed main capture card */}
-        <section className="rounded-[28px] bg-[#FA4A21] p-5 text-[#111111]">
-          <label htmlFor="capture-text" className="mb-2.5 block text-sm font-bold text-[#111111]">
+        {/* Vibrant Neon Orange framed capture slab */}
+        <section className="neon-main-gradient rounded-[30px] p-5 text-[#111114] sm:p-6">
+          <label htmlFor="capture-text" className="mb-2.5 block text-sm font-bold text-[#111114]">
             What is on your mind?
           </label>
           <textarea
@@ -164,18 +164,18 @@ export const QuickCaptureScreen: React.FC<QuickCaptureScreenProps> = ({
             onChange={(e) => setContent(e.target.value)}
             placeholder="Write it down"
             autoFocus
-            className="w-full resize-none rounded-[20px] bg-[#18181B] p-4 text-base text-[#F2F1EE] placeholder:text-[#9A9AA2]"
+            className="w-full resize-none rounded-[20px] border border-white/[0.08] bg-[#111114] p-4 text-base text-[#F5F4F1] placeholder:text-[#A5A3AA] focus:border-[#111114]/80 focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114]/45"
           />
         </section>
 
-        {/* Reminder date/time card (stored for future Android app; no web notifications) */}
+        {/* Reminder date/time card */}
         {type === InboxItemType.Reminder && (
-          <section className="motion-fade-up space-y-3 rounded-[28px] bg-[#1D1D21] p-5">
+          <section className="motion-fade-up neon-glow-lime space-y-3 rounded-[28px] p-5">
             <div>
-              <h2 className="font-display text-lg text-[#F2F1EE]">Reminder time</h2>
+              <h2 className="font-display text-lg text-[#F5F4F1]">Reminder time</h2>
               <label
                 htmlFor="capture-remind-at"
-                className="mt-1 block text-xs text-[#9A9AA2]"
+                className="mt-1 block text-xs text-[#A5A3AA]"
               >
                 Saved for the future Android app — overdue reminders appear in Inbox.
               </label>
@@ -185,36 +185,36 @@ export const QuickCaptureScreen: React.FC<QuickCaptureScreenProps> = ({
               type="datetime-local"
               value={remindAtLocal}
               onChange={(e) => setRemindAtLocal(e.target.value)}
-              className="min-h-[50px] w-full rounded-[18px] border border-[#6A6A74] bg-[#18181B] px-4 text-sm text-[#F2F1EE]"
+              className="min-h-[50px] w-full rounded-[18px] border border-[#5E5E68] bg-[#111114] px-4 text-sm text-[#F5F4F1] focus:border-[#C1F000] focus:outline-none"
             />
           </section>
         )}
 
         {/* Optional project link / direct capture */}
-        <section className="rounded-[28px] bg-[#1D1D21] p-5">
+        <section className="neon-surface rounded-[28px] p-5">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-xs text-[#9A9AA2]">Project (optional)</p>
-              <p className="mt-0.5 truncate font-display text-lg text-[#F2F1EE]">
+              <p className="text-xs text-[#A5A3AA]">Project (optional)</p>
+              <p className="mt-0.5 truncate font-display text-lg text-[#F5F4F1]">
                 {selectedProject ? selectedProject.name : 'Inbox only'}
               </p>
             </div>
             <button
               type="button"
               onClick={() => setShowProjectPicker(true)}
-              className="min-h-[44px] shrink-0 rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E]"
+              className="min-h-[44px] shrink-0 rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] hover:bg-[#34343C]"
             >
               Change
             </button>
           </div>
 
           {type === InboxItemType.Task && selectedProject && (
-            <label className="mt-4 flex cursor-pointer items-center gap-3 border-t border-[#2A2A30] pt-3 text-sm text-[#F2F1EE]">
+            <label className="mt-4 flex cursor-pointer items-center gap-3 border-t border-white/[0.08] pt-3 text-sm text-[#F5F4F1]">
               <input
                 type="checkbox"
                 checked={directToProject}
                 onChange={(e) => setDirectToProject(e.target.checked)}
-                className="h-5 w-5 accent-[#FA4A21]"
+                className="h-5 w-5 accent-[#42C5EB]"
               />
               <span>Add directly to “{selectedProject.name}” tasks (skip Inbox)</span>
             </label>
@@ -225,7 +225,7 @@ export const QuickCaptureScreen: React.FC<QuickCaptureScreenProps> = ({
           <button
             type="submit"
             disabled={submitting}
-            className="min-h-[56px] w-full rounded-full bg-[#FA4A21] px-6 text-base font-bold text-[#111111] transition-opacity hover:opacity-95 disabled:opacity-50"
+            className="min-h-[56px] w-full rounded-full bg-[#FF4B1F] px-6 text-base font-bold text-[#111114] shadow-[0_12px_28px_rgba(255,75,31,0.3)] transition-all hover:bg-[#FF633B] disabled:opacity-50"
           >
             {submitting
               ? 'Saving…'
@@ -249,8 +249,10 @@ export const QuickCaptureScreen: React.FC<QuickCaptureScreenProps> = ({
               setDirectToProject(false);
               setShowProjectPicker(false);
             }}
-            className={`min-h-[48px] w-full rounded-[20px] px-4 text-left text-sm font-semibold ${
-              !selectedProjectId ? 'bg-[#F2F1EE] text-[#111111]' : 'bg-[#2A2A30] text-[#F2F1EE]'
+            className={`min-h-[48px] w-full rounded-[20px] border px-4 text-left text-sm font-semibold ${
+              !selectedProjectId
+                ? 'border-[#42C5EB]/60 bg-[#42C5EB]/18 text-[#F5F4F1]'
+                : 'border-white/[0.06] bg-[#24242B] text-[#F5F4F1]'
             }`}
           >
             Inbox only (no project)
@@ -263,10 +265,10 @@ export const QuickCaptureScreen: React.FC<QuickCaptureScreenProps> = ({
                 setSelectedProjectId(p.id);
                 setShowProjectPicker(false);
               }}
-              className={`min-h-[48px] w-full rounded-[20px] px-4 text-left text-sm font-semibold ${
+              className={`min-h-[48px] w-full rounded-[20px] border px-4 text-left text-sm font-semibold ${
                 selectedProjectId === p.id
-                  ? 'bg-[#F2F1EE] text-[#111111]'
-                  : 'bg-[#2A2A30] text-[#F2F1EE]'
+                  ? 'border-[#42C5EB]/60 bg-[#42C5EB]/18 text-[#F5F4F1]'
+                  : 'border-white/[0.06] bg-[#24242B] text-[#F5F4F1]'
               }`}
             >
               {p.name}

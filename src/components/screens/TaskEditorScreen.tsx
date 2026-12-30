@@ -46,6 +46,9 @@ const TASK_STATUSES = [
 ];
 const PRIORITIES = [Priority.Critical, Priority.High, Priority.Medium, Priority.Low];
 
+const INPUT_CLASS =
+  'min-h-[52px] w-full rounded-[20px] border border-[#5E5E68] bg-[#111114] px-4 text-base text-[#F5F4F1] placeholder:text-[#A5A3AA] focus:border-[#42C5EB] focus:outline-none';
+
 export const TaskEditorScreen: React.FC<TaskEditorScreenProps> = ({
   mode,
   initialProjectId,
@@ -149,191 +152,205 @@ export const TaskEditorScreen: React.FC<TaskEditorScreenProps> = ({
   return (
     <div className="mx-auto w-full max-w-2xl px-5 pb-20 pt-6 sm:px-8 lg:max-w-3xl lg:px-10 lg:pb-14 lg:pt-10">
       <header className="mb-6 flex items-center justify-between gap-4">
-        <h1 className="font-display text-3xl tracking-tight text-[#F2F1EE]">
+        <h1 className="font-display text-3xl tracking-tight text-[#F5F4F1]">
           {mode === 'create' ? 'New task' : 'Edit task'}
         </h1>
         <button
           type="button"
           onClick={handleCancelClick}
-          className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E]"
+          className="min-h-[44px] rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] hover:bg-[#34343C]"
         >
           Cancel
         </button>
       </header>
 
-      <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         {error && (
           <div
             role="alert"
-            className="rounded-[20px] border border-[#CE7772]/60 bg-[#CE7772]/15 px-4 py-3 text-sm font-medium text-[#F2F1EE]"
+            className="rounded-[20px] border border-[#E07670]/50 bg-[#E07670]/14 px-4 py-3 text-sm font-medium text-[#F5F4F1]"
           >
             {error}
           </div>
         )}
 
-        <div>
-          <label htmlFor="task-title" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
-            Title
-          </label>
-          <input
-            id="task-title"
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Write the About page"
-            className="min-h-[52px] w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] px-4 text-base text-[#F2F1EE] placeholder:text-[#9A9AA2]"
-          />
-        </div>
-
-        <div>
-          <label htmlFor="task-desc" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
-            Description (optional)
-          </label>
-          <input
-            id="task-desc"
-            type="text"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Add detail"
-            className="min-h-[52px] w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] px-4 text-base text-[#F2F1EE] placeholder:text-[#9A9AA2]"
-          />
-        </div>
-
-        {mode === 'edit' && availableProjects.length > 1 && (
+        <section className="neon-surface space-y-5 rounded-[28px] p-5 sm:p-6">
           <div>
-            <label htmlFor="task-project" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
-              Project
+            <label htmlFor="task-title" className="mb-2 block text-sm font-semibold text-[#F5F4F1]">
+              Title
+            </label>
+            <input
+              id="task-title"
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Write the About page"
+              className={INPUT_CLASS}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="task-desc" className="mb-2 block text-sm font-semibold text-[#F5F4F1]">
+              Description <span className="font-normal text-[#A5A3AA]">(optional)</span>
+            </label>
+            <input
+              id="task-desc"
+              type="text"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Add detail"
+              className={INPUT_CLASS}
+            />
+          </div>
+
+          {mode === 'edit' && availableProjects.length > 1 && (
+            <div>
+              <label htmlFor="task-project" className="mb-2 block text-sm font-semibold text-[#F5F4F1]">
+                Project
+              </label>
+              <select
+                id="task-project"
+                value={projectId}
+                onChange={(e) => {
+                  setProjectId(e.target.value);
+                  setMilestoneId('');
+                }}
+                className="min-h-[52px] w-full rounded-[20px] border border-[#5E5E68] bg-[#111114] px-4 text-sm text-[#F5F4F1] focus:border-[#42C5EB] focus:outline-none"
+              >
+                {availableProjects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="task-milestone" className="mb-2 block text-sm font-semibold text-[#F5F4F1]">
+              Milestone <span className="font-normal text-[#A5A3AA]">(optional)</span>
             </label>
             <select
-              id="task-project"
-              value={projectId}
-              onChange={(e) => {
-                setProjectId(e.target.value);
-                setMilestoneId('');
-              }}
-              className="min-h-[52px] w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] px-4 text-sm text-[#F2F1EE]"
+              id="task-milestone"
+              value={milestoneId}
+              onChange={(e) => setMilestoneId(e.target.value)}
+              className="min-h-[52px] w-full rounded-[20px] border border-[#5E5E68] bg-[#111114] px-4 text-sm text-[#F5F4F1] focus:border-[#42C5EB] focus:outline-none"
             >
-              {availableProjects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
+              <option value="">No milestone (project-level task)</option>
+              {availableMilestones.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
                 </option>
               ))}
             </select>
           </div>
-        )}
+        </section>
 
-        <div>
-          <label htmlFor="task-milestone" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
-            Milestone (optional)
-          </label>
-          <select
-            id="task-milestone"
-            value={milestoneId}
-            onChange={(e) => setMilestoneId(e.target.value)}
-            className="min-h-[52px] w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] px-4 text-sm text-[#F2F1EE]"
-          >
-            <option value="">No milestone (project-level task)</option>
-            {availableMilestones.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <span className="mb-2 block text-sm font-semibold text-[#F2F1EE]">Status</span>
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-            {TASK_STATUSES.map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => {
-                  setStatus(s);
-                  if (s === TaskStatus.Completed || s === TaskStatus.Cancelled) {
-                    setIsNextAction(false);
-                  }
-                }}
-                className={`min-h-[46px] rounded-full px-5 text-sm font-semibold transition-colors ${
-                  status === s
-                    ? 'bg-[#F2F1EE] text-[#111111]'
-                    : 'bg-[#2A2A30] text-[#F2F1EE] hover:bg-[#36363E]'
-                }`}
-              >
-                {formatTaskStatus(s)}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div>
-          <span className="mb-2 block text-sm font-semibold text-[#F2F1EE]">Priority</span>
-          <div className="flex flex-wrap gap-2">
-            {PRIORITIES.map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => setPriority(p)}
-                className={`min-h-[46px] flex-1 rounded-full px-4 text-sm font-semibold transition-colors sm:flex-none sm:px-6 ${
-                  priority === p
-                    ? 'bg-[#F2F1EE] text-[#111111]'
-                    : 'bg-[#2A2A30] text-[#F2F1EE] hover:bg-[#36363E]'
-                }`}
-              >
-                {formatPriority(p)}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <section className="neon-surface space-y-5 rounded-[28px] p-5 sm:p-6">
           <div>
-            <label htmlFor="task-scheduled" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
-              Scheduled (optional)
+            <span className="mb-2 block text-sm font-semibold text-[#F5F4F1]">Status</span>
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+              {TASK_STATUSES.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => {
+                    setStatus(s);
+                    if (s === TaskStatus.Completed || s === TaskStatus.Cancelled) {
+                      setIsNextAction(false);
+                    }
+                  }}
+                  className={`min-h-[46px] rounded-full border px-5 text-sm font-semibold transition-colors ${
+                    status === s
+                      ? s === TaskStatus.Completed
+                        ? 'border-[#C1F000]/60 bg-[#C1F000] text-[#111114]'
+                        : s === TaskStatus.InProgress
+                          ? 'border-[#42C5EB]/60 bg-[#42C5EB] text-[#111114]'
+                          : 'border-white/20 bg-[#F5F4F1] text-[#111114]'
+                      : 'border-white/[0.06] bg-[#24242B] text-[#F5F4F1] hover:bg-[#34343C]'
+                  }`}
+                >
+                  {formatTaskStatus(s)}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <span className="mb-2 block text-sm font-semibold text-[#F5F4F1]">Priority</span>
+            <div className="flex flex-wrap gap-2">
+              {PRIORITIES.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPriority(p)}
+                  className={`min-h-[46px] flex-1 rounded-full border px-4 text-sm font-semibold transition-colors sm:flex-none sm:px-6 ${
+                    priority === p
+                      ? 'border-white/20 bg-[#F5F4F1] text-[#111114]'
+                      : 'border-white/[0.06] bg-[#24242B] text-[#F5F4F1] hover:bg-[#34343C]'
+                  }`}
+                >
+                  {formatPriority(p)}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="task-scheduled" className="mb-2 block text-sm font-semibold text-[#F5F4F1]">
+                Scheduled <span className="font-normal text-[#A5A3AA]">(optional)</span>
+              </label>
+              <input
+                id="task-scheduled"
+                type="date"
+                value={scheduledAt}
+                onChange={(e) => setScheduledAt(e.target.value)}
+                className="min-h-[52px] w-full rounded-[20px] border border-[#5E5E68] bg-[#111114] px-4 text-sm text-[#F5F4F1] focus:border-[#42C5EB] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label htmlFor="task-due" className="mb-2 block text-sm font-semibold text-[#F5F4F1]">
+                Due <span className="font-normal text-[#A5A3AA]">(optional)</span>
+              </label>
+              <input
+                id="task-due"
+                type="date"
+                value={dueAt}
+                onChange={(e) => setDueAt(e.target.value)}
+                className="min-h-[52px] w-full rounded-[20px] border border-[#5E5E68] bg-[#111114] px-4 text-sm text-[#F5F4F1] focus:border-[#42C5EB] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="task-notes" className="mb-2 block text-sm font-semibold text-[#F5F4F1]">
+              Notes <span className="font-normal text-[#A5A3AA]">(optional)</span>
             </label>
-            <input
-              id="task-scheduled"
-              type="date"
-              value={scheduledAt}
-              onChange={(e) => setScheduledAt(e.target.value)}
-              className="min-h-[52px] w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] px-4 text-sm text-[#F2F1EE]"
+            <textarea
+              id="task-notes"
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Anything to remember"
+              className="w-full rounded-[20px] border border-[#5E5E68] bg-[#111114] p-4 text-sm text-[#F5F4F1] placeholder:text-[#A5A3AA] focus:border-[#42C5EB] focus:outline-none"
             />
           </div>
-          <div>
-            <label htmlFor="task-due" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
-              Due (optional)
-            </label>
-            <input
-              id="task-due"
-              type="date"
-              value={dueAt}
-              onChange={(e) => setDueAt(e.target.value)}
-              className="min-h-[52px] w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] px-4 text-sm text-[#F2F1EE]"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label htmlFor="task-notes" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
-            Notes (optional)
-          </label>
-          <textarea
-            id="task-notes"
-            rows={2}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Anything to remember"
-            className="w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] p-4 text-sm text-[#F2F1EE] placeholder:text-[#9A9AA2]"
-          />
-        </div>
+        </section>
 
         {/* Next Action toggle card */}
-        <div className="flex items-center justify-between gap-4 rounded-[24px] bg-[#1D1D21] p-5">
+        <div
+          className={`${
+            isNextAction ? 'neon-glow-cyan' : 'neon-surface'
+          } flex items-center justify-between gap-4 rounded-[24px] p-5`}
+        >
           <div>
-            <p className="font-display text-base text-[#F2F1EE]">Next action</p>
-            <p className="text-xs text-[#9A9AA2]">
+            <p className="font-display text-base text-[#F5F4F1]">Next action</p>
+            <p className="text-xs text-[#A5A3AA]">
               {canBeNextAction
-                ? 'Show this first on the project'
+                ? isNextAction
+                  ? 'Pinned first on the project'
+                  : 'Auto-picked by earliest date if left off'
                 : 'Only open tasks can be designated as next action'}
             </p>
           </div>
@@ -342,8 +359,10 @@ export const TaskEditorScreen: React.FC<TaskEditorScreenProps> = ({
             disabled={!canBeNextAction}
             onClick={() => setIsNextAction((v) => !v)}
             aria-pressed={isNextAction}
-            className={`min-h-[44px] min-w-[68px] rounded-full px-5 text-sm font-bold transition-colors disabled:opacity-35 ${
-              isNextAction ? 'bg-[#F2F1EE] text-[#111111]' : 'bg-[#2A2A30] text-[#F2F1EE]'
+            className={`min-h-[44px] min-w-[68px] rounded-full border px-5 text-sm font-bold transition-colors disabled:opacity-35 ${
+              isNextAction
+                ? 'border-[#42C5EB]/60 bg-[#42C5EB] text-[#111114]'
+                : 'border-white/[0.08] bg-[#24242B] text-[#F5F4F1]'
             }`}
           >
             {isNextAction ? 'On' : 'Off'}
@@ -351,8 +370,8 @@ export const TaskEditorScreen: React.FC<TaskEditorScreenProps> = ({
         </div>
 
         {mode === 'edit' && onReorder && totalInGroup > 1 && (
-          <div className="flex items-center justify-between gap-4 py-1">
-            <span className="font-display text-base text-[#F2F1EE] tabular-nums">
+          <div className="neon-surface flex items-center justify-between gap-4 rounded-[24px] p-4 sm:px-5">
+            <span className="font-display text-base text-[#F5F4F1] tabular-nums">
               Order: {orderIndex + 1} of {totalInGroup}
             </span>
             <div className="flex gap-2">
@@ -360,7 +379,7 @@ export const TaskEditorScreen: React.FC<TaskEditorScreenProps> = ({
                 type="button"
                 disabled={orderIndex <= 0}
                 onClick={() => void onReorder('up')}
-                className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E] disabled:opacity-35"
+                className="min-h-[44px] rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] hover:bg-[#34343C] disabled:opacity-35"
               >
                 Up
               </button>
@@ -368,7 +387,7 @@ export const TaskEditorScreen: React.FC<TaskEditorScreenProps> = ({
                 type="button"
                 disabled={orderIndex >= totalInGroup - 1}
                 onClick={() => void onReorder('down')}
-                className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E] disabled:opacity-35"
+                className="min-h-[44px] rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] hover:bg-[#34343C] disabled:opacity-35"
               >
                 Down
               </button>
@@ -379,7 +398,7 @@ export const TaskEditorScreen: React.FC<TaskEditorScreenProps> = ({
         <button
           type="submit"
           disabled={submitting}
-          className="min-h-[56px] w-full rounded-full bg-[#FA4A21] px-6 text-base font-bold text-[#111111] transition-opacity hover:opacity-95 disabled:opacity-50"
+          className="min-h-[56px] w-full rounded-full bg-[#FF4B1F] px-6 text-base font-bold text-[#111114] shadow-[0_12px_28px_rgba(255,75,31,0.28)] transition-all hover:bg-[#FF633B] disabled:opacity-50"
         >
           {submitting ? 'Saving…' : 'Save task'}
         </button>
@@ -388,7 +407,7 @@ export const TaskEditorScreen: React.FC<TaskEditorScreenProps> = ({
           <button
             type="button"
             onClick={() => setShowDeleteConfirm(true)}
-            className="min-h-[48px] w-full rounded-full bg-[#2A2A30] px-6 text-sm font-semibold text-[#E08E89] hover:bg-[#36363E]"
+            className="min-h-[48px] w-full rounded-full border border-[#E07670]/25 bg-[#24242B] px-6 text-sm font-semibold text-[#E07670] hover:bg-[#34343C]"
           >
             Delete task
           </button>

@@ -24,14 +24,14 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
 }) => {
   return (
     <Modal open={open} title={title} onClose={onCancel} maxWidthClass="max-w-md">
-      <div className="space-y-5 text-sm leading-relaxed text-[#D6D6DB]">
+      <div className="space-y-5 text-sm leading-relaxed text-[#D8D7DC]">
         <p>{message}</p>
         <div className="flex gap-3">
           <button
             type="button"
             onClick={onCancel}
             data-autofocus
-            className="min-h-[48px] flex-1 rounded-full bg-[#2A2A30] px-5 font-semibold text-[#F2F1EE] hover:bg-[#36363E]"
+            className="min-h-[48px] flex-1 rounded-full border border-white/[0.08] bg-[#24242B] px-5 font-semibold text-[#F5F4F1] hover:bg-[#34343C]"
           >
             {cancelLabel}
           </button>
@@ -40,8 +40,8 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
             onClick={onConfirm}
             className={`min-h-[48px] flex-1 rounded-full px-5 font-bold ${
               destructive
-                ? 'bg-[#E08E89] text-[#111111]'
-                : 'bg-[#FA4A21] text-[#111111]'
+                ? 'bg-[#E07670] text-[#111114] hover:brightness-105'
+                : 'bg-[#FF4B1F] text-[#111114] hover:bg-[#FF633B]'
             }`}
           >
             {confirmLabel}

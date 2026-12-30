@@ -18,8 +18,8 @@ export default defineConfig(() => {
           name: 'Trakr — Personal Project Focus',
           short_name: 'Trakr',
           description: 'Make room for ambition. Protect attention. Offline-first personal project portfolio with one Main and up to two Secondary projects.',
-          theme_color: '#121214',
-          background_color: '#121214',
+          theme_color: '#111114',
+          background_color: '#111114',
           display: 'standalone',
           start_url: '/',
           scope: '/',
@@ -50,8 +50,9 @@ export default defineConfig(() => {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         },
         devOptions: {
-          // registerDevSW calls import.meta.hot.send(...), which throws when HMR is disabled.
-          enabled: process.env.DISABLE_HMR !== 'true',
+          // registerDevSW calls import.meta.hot.send(...), which crashes when the HMR transport is unavailable in dev preview.
+          // Production builds (vite build) still generate and register the full service worker.
+          enabled: false,
           type: 'module',
         },
       }),
@@ -65,8 +66,8 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -82,7 +83,7 @@ export default defineConfig(() => {
     resolve: {
       dedupe: ['react', 'react-dom'],
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {

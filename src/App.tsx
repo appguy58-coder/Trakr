@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FolderKanban, Home, Inbox, Plus, Settings } from 'lucide-react';
 import {
   AttentionRole,
@@ -9,6 +9,7 @@ import {
   type TrakrSnapshot,
 } from './domain/types';
 import { DomainError } from './domain/rules';
+import { pickNextActionByTime } from './domain/nextAction';
 import { getDeletedItemsSummary } from './domain/history';
 import { createBackupPayload } from './domain/backup';
 import { migrateSnapshot } from './data/migrations';
@@ -699,10 +700,20 @@ export default function App() {
         if (!current) return latest;
         const nextStatus = current.status === 'completed' ? 'todo' : 'completed';
         const res = updateTaskMut(latest, current.id, { status: nextStatus as never });
+        const autoNext =
+          res.nextActionClearedProjectIds.length > 0
+            ? pickNextActionByTime(
+                res.nextActionClearedProjectIds[0],
+                res.snapshot.tasks,
+                res.snapshot.milestones
+              )
+            : null;
         const msg =
           nextStatus === 'completed'
             ? res.nextActionClearedProjectIds.length > 0
-              ? 'Saved · pick a new next action'
+              ? autoNext
+                ? `Next: ${autoNext.task.title}`
+                : 'Saved · pick a new next action'
               : 'Saved'
             : res.returnedMilestoneNames.length > 0
               ? `Saved · ${res.returnedMilestoneNames[0]} is In progress`
@@ -817,45 +828,51 @@ export default function App() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#121214] text-[#9A9AA2]">
-        <p className="font-display text-xl text-[#F2F1EE]">Trakr</p>
+      <div
+        role="status"
+        aria-label="Loading"
+        className="neon-app-canvas flex min-h-screen items-center justify-center"
+      >
+        <img src="/icon.svg" alt="" className="h-24 w-24 select-none" draggable={false} />
       </div>
     );
   }
 
   if (loadError) {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center bg-[#121214] p-6 text-center text-[#F2F1EE]">
-        <h1 className="font-display text-2xl">Storage unavailable</h1>
-        <p className="mt-2 max-w-md text-sm text-[#9A9AA2]">{loadError}</p>
-        {loadErrorRaw?.hasRaw && (
-          <p className="mt-2 max-w-md text-xs text-[#D5A76C]">
-            Your stored data has not been overwritten or deleted. Export the raw record below for recovery before making any changes.
-          </p>
-        )}
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+      <main className="neon-app-canvas flex min-h-screen flex-col items-center justify-center p-6 text-center text-[#F5F4F1]">
+        <div className="neon-glow-orange max-w-md rounded-[28px] p-6 sm:p-7">
+          <h1 className="font-display text-2xl">Storage unavailable</h1>
+          <p className="mt-2 text-sm text-[#A5A3AA]">{loadError}</p>
           {loadErrorRaw?.hasRaw && (
+            <p className="mt-2 text-xs text-[#D5A76C]">
+              Your stored data has not been overwritten or deleted. Export the raw record below for recovery before making any changes.
+            </p>
+          )}
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+            {loadErrorRaw?.hasRaw && (
+              <button
+                type="button"
+                onClick={() => {
+                  const dateStamp = new Date().toISOString().slice(0, 10);
+                  downloadJsonFile(
+                    `trakr-corrupt-recovery-${dateStamp}.json`,
+                    formatRawCorruptExport(loadErrorRaw.raw)
+                  );
+                }}
+                className="min-h-[48px] rounded-full border border-white/[0.08] bg-[#24242B] px-6 font-semibold text-[#F5F4F1] hover:bg-[#34343C]"
+              >
+                Download raw data
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => {
-                const dateStamp = new Date().toISOString().slice(0, 10);
-                downloadJsonFile(
-                  `trakr-corrupt-recovery-${dateStamp}.json`,
-                  formatRawCorruptExport(loadErrorRaw.raw)
-                );
-              }}
-              className="min-h-[48px] rounded-full bg-[#2A2A30] px-6 font-semibold text-[#F2F1EE] hover:bg-[#36363E]"
+              onClick={() => window.location.reload()}
+              className="min-h-[48px] rounded-full bg-[#FF4B1F] px-6 font-bold text-[#111114] shadow-[0_8px_20px_rgba(255,75,31,0.28)]"
             >
-              Download raw data
+              Retry
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            className="min-h-[48px] rounded-full bg-[#FA4A21] px-6 font-bold text-[#111111]"
-          >
-            Retry
-          </button>
+          </div>
         </div>
       </main>
     );
@@ -885,11 +902,11 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#121214] text-[#F2F1EE] lg:flex">
+    <div className="neon-app-canvas min-h-screen text-[#F5F4F1] lg:flex">
       {/* Persistent Desktop Side Navigation */}
       <aside
         aria-label="Primary navigation"
-        className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:justify-between lg:border-r lg:border-[#242429] lg:bg-[#121214] lg:p-6"
+        className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:justify-between lg:border-r lg:border-white/[0.06] lg:bg-[#111114]/92 lg:p-6 lg:backdrop-blur-sm"
       >
         <div className="space-y-8">
           <button
@@ -898,11 +915,11 @@ export default function App() {
             className="flex items-center gap-3 text-left"
           >
             <span className="flex items-center gap-1" aria-hidden="true">
-              <span className="h-3.5 w-3.5 rounded-full bg-[#53C9F0]" />
-              <span className="h-4.5 w-4.5 rounded-full bg-[#FA4A21]" />
-              <span className="h-3.5 w-3.5 rounded-full bg-[#C6F21A]" />
+              <span className="h-3.5 w-3.5 rounded-full bg-[#42C5EB] shadow-[0_0_10px_rgba(66,197,235,0.45)]" />
+              <span className="h-4.5 w-4.5 rounded-full bg-[#FF4B1F] shadow-[0_0_12px_rgba(255,75,31,0.5)]" />
+              <span className="h-3.5 w-3.5 rounded-full bg-[#C1F000] shadow-[0_0_10px_rgba(193,240,0,0.45)]" />
             </span>
-            <span className="font-display text-2xl tracking-tight text-[#F2F1EE]">Trakr</span>
+            <span className="font-display text-2xl tracking-tight text-[#F5F4F1]">Trakr</span>
           </button>
 
           <nav className="space-y-2">
@@ -911,8 +928,8 @@ export default function App() {
               onClick={() => setRootRoute({ name: 'home' })}
               className={`flex min-h-[48px] w-full items-center gap-3 rounded-full px-5 text-sm font-semibold transition-colors ${
                 route.name === 'home'
-                  ? 'bg-[#F2F1EE] text-[#111111]'
-                  : 'text-[#D6D6DB] hover:bg-[#1D1D21]'
+                  ? 'bg-[#F5F4F1] text-[#111114]'
+                  : 'text-[#D8D7DC] hover:bg-[#1B1B20]'
               }`}
             >
               <Home className="h-4.5 w-4.5" />
@@ -927,8 +944,8 @@ export default function App() {
                 route.name === 'project_details' ||
                 route.name === 'milestones' ||
                 route.name === 'tasks'
-                  ? 'bg-[#F2F1EE] text-[#111111]'
-                  : 'text-[#D6D6DB] hover:bg-[#1D1D21]'
+                  ? 'bg-[#F5F4F1] text-[#111114]'
+                  : 'text-[#D8D7DC] hover:bg-[#1B1B20]'
               }`}
             >
               <FolderKanban className="h-4.5 w-4.5" />
@@ -940,8 +957,8 @@ export default function App() {
               onClick={() => navigate({ name: 'inbox' })}
               className={`flex min-h-[48px] w-full items-center justify-between rounded-full px-5 text-sm font-semibold transition-colors ${
                 route.name === 'inbox'
-                  ? 'bg-[#F2F1EE] text-[#111111]'
-                  : 'text-[#D6D6DB] hover:bg-[#1D1D21]'
+                  ? 'bg-[#F5F4F1] text-[#111114]'
+                  : 'text-[#D8D7DC] hover:bg-[#1B1B20]'
               }`}
             >
               <span className="flex items-center gap-3">
@@ -951,10 +968,10 @@ export default function App() {
               <span
                 className={`tabular-nums font-bold ${
                   route.name === 'inbox'
-                    ? 'text-[#111111]'
+                    ? 'text-[#111114]'
                     : unprocessedInboxCount > 0
-                      ? 'text-[#C6F21A]'
-                      : 'text-[#9A9AA2]'
+                      ? 'text-[#C1F000]'
+                      : 'text-[#A5A3AA]'
                 }`}
               >
                 {unprocessedInboxCount}
@@ -966,8 +983,8 @@ export default function App() {
               onClick={() => navigate({ name: 'settings' })}
               className={`flex min-h-[48px] w-full items-center gap-3 rounded-full px-5 text-sm font-semibold transition-colors ${
                 route.name === 'settings'
-                  ? 'bg-[#F2F1EE] text-[#111111]'
-                  : 'text-[#D6D6DB] hover:bg-[#1D1D21]'
+                  ? 'bg-[#F5F4F1] text-[#111114]'
+                  : 'text-[#D8D7DC] hover:bg-[#1B1B20]'
               }`}
             >
               <Settings className="h-4.5 w-4.5" />
@@ -988,7 +1005,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => void install()}
-              className="min-h-[44px] w-full rounded-full bg-[#2A2A30] px-5 text-xs font-semibold text-[#F2F1EE] hover:bg-[#36363E]"
+              className="min-h-[44px] w-full rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-xs font-semibold text-[#F5F4F1] hover:bg-[#34343C]"
             >
               Install app
             </button>
@@ -996,7 +1013,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => navigate({ name: 'capture' })}
-            className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-[#FA4A21] px-5 text-sm font-bold text-[#111111] transition-opacity hover:opacity-95"
+            className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-[#FF4B1F] px-5 text-sm font-bold text-[#111114] shadow-[0_10px_24px_rgba(255,75,31,0.3)] transition-colors hover:bg-[#FF633B]"
           >
             <Plus className="h-5 w-5 stroke-[2.5]" />
             <span>Capture</span>
@@ -1011,13 +1028,13 @@ export default function App() {
           <div className="mx-auto mt-4 max-w-2xl px-5 sm:px-8 lg:max-w-4xl lg:px-10">
             <div
               role="alert"
-              className="motion-fade-up flex items-center justify-between gap-3 rounded-[18px] bg-[#E08E89]/20 px-4 py-3 text-sm text-[#F2F1EE]"
+              className="motion-fade-up flex items-center justify-between gap-3 rounded-[18px] border border-[#E07670]/40 bg-[#E07670]/16 px-4 py-3 text-sm text-[#F5F4F1]"
             >
               <span>Not saved yet: {saveError.message}</span>
               <button
                 type="button"
                 onClick={() => void saveError.retry()}
-                className="min-h-[38px] shrink-0 rounded-full bg-[#F2F1EE] px-4 text-xs font-bold text-[#111111]"
+                className="min-h-[38px] shrink-0 rounded-full bg-[#F5F4F1] px-4 text-xs font-bold text-[#111114]"
               >
                 Retry
               </button>
@@ -1030,13 +1047,13 @@ export default function App() {
           <div className="mx-auto mt-4 max-w-2xl px-5 sm:px-8 lg:max-w-4xl lg:px-10">
             <div
               role="status"
-              className="motion-fade-up flex items-center justify-between gap-3 rounded-[18px] bg-[#53C9F0]/15 px-4 py-3 text-sm text-[#F2F1EE]"
+              className="neon-glow-cyan motion-fade-up flex items-center justify-between gap-3 rounded-[18px] px-4 py-3 text-sm text-[#F5F4F1]"
             >
               <span>{externalSyncNotice}</span>
               <button
                 type="button"
                 onClick={() => void reloadFromIndexedDb()}
-                className="min-h-[38px] shrink-0 rounded-full bg-[#F2F1EE] px-4 text-xs font-bold text-[#111111]"
+                className="min-h-[38px] shrink-0 rounded-full bg-[#42C5EB] px-4 text-xs font-bold text-[#111114]"
               >
                 Reload
               </button>
@@ -1047,7 +1064,7 @@ export default function App() {
         {/* Subtle offline banner when offline */}
         {!isOnline && (
           <div className="motion-fade-up mx-auto mt-3 max-w-2xl px-5 sm:px-8 lg:max-w-4xl lg:px-10">
-            <p className="rounded-[14px] bg-[#1D1D21] px-4 py-2 text-xs font-medium text-[#D5A76C]">
+            <p className="neon-surface rounded-[14px] px-4 py-2 text-xs font-medium text-[#D5A76C]">
               Offline — all Trakr features continue saving locally.
             </p>
           </div>
@@ -1056,16 +1073,16 @@ export default function App() {
         <div key={routeKey} className={`screen-stage screen-enter-${routeTransition}`}>
           {missingRouteEntity && (
             <div className="mx-auto max-w-lg px-5 py-20 text-center sm:px-8 lg:px-10">
-              <h1 className="font-display text-2xl text-[#F2F1EE]">
+              <h1 className="font-display text-2xl text-[#F5F4F1]">
                 This {missingRouteEntity} is no longer available
               </h1>
-              <p className="mt-2 text-sm text-[#9A9AA2]">
+              <p className="mt-2 text-sm text-[#A5A3AA]">
                 It may have been removed in another tab or restored from an older backup.
               </p>
               <button
                 type="button"
                 onClick={() => setRootRoute({ name: 'home' })}
-                className="mt-6 min-h-[48px] rounded-full bg-[#FA4A21] px-6 text-sm font-bold text-[#111111]"
+                className="mt-6 min-h-[48px] rounded-full bg-[#FF4B1F] px-6 text-sm font-bold text-[#111114] shadow-[0_8px_20px_rgba(255,75,31,0.28)]"
               >
                 Back to Home
               </button>
@@ -1178,6 +1195,7 @@ export default function App() {
           {!missingRouteEntity && route.name === 'project_details' && currentProject && (
             <ProjectDetailsScreen
               project={currentProject}
+              allProjects={snapshot.projects}
               milestones={snapshot.milestones}
               tasks={snapshot.tasks}
               activities={snapshot.activity_records}
@@ -1265,6 +1283,7 @@ export default function App() {
           {!missingRouteEntity && route.name === 'milestones' && currentProject && (
             <MilestonesScreen
               project={currentProject}
+              allProjects={snapshot.projects}
               milestones={snapshot.milestones}
               tasks={snapshot.tasks}
               onBack={goBack}
@@ -1372,6 +1391,7 @@ export default function App() {
           {!missingRouteEntity && route.name === 'tasks' && currentProject && (
             <TasksScreen
               project={currentProject}
+              allProjects={snapshot.projects}
               milestones={snapshot.milestones}
               tasks={snapshot.tasks}
               onBack={goBack}
@@ -1443,11 +1463,21 @@ export default function App() {
                 onSave={async (data) => {
                   const ok = await commitMut((latest) => {
                     const res = updateTaskMut(latest, target.id, data);
+                    const autoNext =
+                      res.nextActionClearedProjectIds.length > 0
+                        ? pickNextActionByTime(
+                            res.nextActionClearedProjectIds[0],
+                            res.snapshot.tasks,
+                            res.snapshot.milestones
+                          )
+                        : null;
                     const msg =
                       res.returnedMilestoneNames.length > 0
                         ? `Saved · ${res.returnedMilestoneNames[0]} returned to In progress`
                         : res.nextActionClearedProjectIds.length > 0
-                          ? 'Saved · pick a new next action'
+                          ? autoNext
+                            ? `Next: ${autoNext.task.title}`
+                            : 'Saved · pick a new next action'
                           : 'Saved';
                     return { snapshot: res.snapshot, message: msg };
                   }, 'Saved');
@@ -1591,7 +1621,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className={`pointer-events-none fixed bottom-24 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full bg-[#F2F1EE] px-5 py-2.5 text-center text-xs font-bold leading-snug text-[#111111] shadow-xl lg:bottom-7 lg:left-auto lg:right-8 lg:translate-x-0 ${
+          className={`pointer-events-none fixed bottom-24 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full bg-[#F5F4F1] px-5 py-2.5 text-center text-xs font-bold leading-snug text-[#111114] shadow-[0_12px_32px_rgba(0,0,0,0.45)] lg:bottom-7 lg:left-auto lg:right-8 lg:translate-x-0 ${
             toastClosing ? 'toast-out' : 'toast-in'
           }`}
         >

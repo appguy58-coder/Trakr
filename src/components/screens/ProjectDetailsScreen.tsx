@@ -15,22 +15,24 @@ import {
   calculateProjectProgress,
   isTaskOpen,
 } from '../../domain/progress';
-import { getProjectWeekSchedule } from '../../domain/schedule';
+import { formatLocalDateIso, getProjectWeekSchedule } from '../../domain/schedule';
+import { pickNextActionByTime, resolveProjectNextAction } from '../../domain/nextAction';
 import { getProjectActivities } from '../../domain/history';
 import { useLocalNowMs } from '../../hooks/useLocalNowMs';
 import {
   formatDateTime,
-  formatMilestoneStatus,
   formatPriority,
-  formatRole,
+  formatRoleShort,
   formatShortDate,
   formatStatus,
 } from '../../utils/format';
+import { getProjectAccentTheme } from '../../utils/projectAccent';
 import { Modal } from '../ui/Modal';
 import { ConfirmModal } from '../ui/ConfirmModal';
 
 interface ProjectDetailsScreenProps {
   project: Project;
+  allProjects?: Project[];
   milestones: Milestone[];
   tasks: Task[];
   activities: ActivityRecord[];
@@ -59,6 +61,7 @@ interface ProjectDetailsScreenProps {
 
 export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
   project,
+  allProjects,
   milestones,
   tasks,
   activities,
@@ -116,7 +119,6 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
       pendingDiscardActionRef.current = null;
       return;
     }
-    // Preserve an in-progress dirty draft if project.notes refreshes externally
     if (!editingNotesRef.current || notesDraftRef.current === prevNotesRef.current) {
       setNotesDraft(nextNotes);
     }
@@ -146,6 +148,10 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
   );
 
   const nowMs = useLocalNowMs();
+  const accent = useMemo(
+    () => getProjectAccentTheme(project, allProjects),
+    [project, allProjects]
+  );
 
   const weekSchedule = useMemo(
     () => getProjectWeekSchedule(project.id, milestones, tasks, nowMs),
@@ -164,9 +170,38 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
     [project, milestones, tasks]
   );
 
-  const nextActionTask = project.next_action_task_id
-    ? projectTasks.find((t) => t.id === project.next_action_task_id && isTaskOpen(t)) ?? null
-    : null;
+  const resolvedNextAction = useMemo(
+    () => resolveProjectNextAction(project, projectTasks, projectMilestones),
+    [project, projectTasks, projectMilestones]
+  );
+  const nextActionTask = resolvedNextAction.task;
+  const autoCandidate = useMemo(
+    () => pickNextActionByTime(project.id, projectTasks, projectMilestones),
+    [project.id, projectTasks, projectMilestones]
+  );
+  const todayIso = formatLocalDateIso(nowMs);
+  const nextActionDateLabel = (() => {
+    if (!nextActionTask || !resolvedNextAction.date) return null;
+    const short = formatShortDate(resolvedNextAction.date);
+    if (resolvedNextAction.date < todayIso) {
+      return resolvedNextAction.dateSource === 'task_due' ||
+        resolvedNextAction.dateSource === 'milestone_target'
+        ? `Overdue ${short}`
+        : `Scheduled ${short}`;
+    }
+    switch (resolvedNextAction.dateSource) {
+      case 'task_due':
+        return `Due ${short}`;
+      case 'task_scheduled':
+        return `Scheduled ${short}`;
+      case 'milestone_target':
+        return `Milestone due ${short}`;
+      case 'milestone_start':
+        return `Milestone ${short}`;
+      default:
+        return short;
+    }
+  })();
 
   const readyMilestones = useMemo(
     () =>
@@ -183,11 +218,13 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
 
   const metaLine = [
     formatStatus(project.status),
-    project.attention_role !== AttentionRole.None ? formatRole(project.attention_role) : null,
-    `${formatPriority(project.priority).toLowerCase()} priority`,
+    project.attention_role !== AttentionRole.None ? formatRoleShort(project.attention_role) : null,
+    formatPriority(project.priority),
   ]
     .filter(Boolean)
-    .join(', ');
+    .join(' · ');
+
+  const isOrangeHero = accent.kind === 'orange';
 
   return (
     <div className="mx-auto w-full max-w-2xl px-5 pb-28 pt-6 sm:px-8 lg:max-w-4xl lg:px-10 lg:pb-14 lg:pt-10">
@@ -196,7 +233,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
         <button
           type="button"
           onClick={() => runOrConfirmDiscard(onBack)}
-          className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] transition-colors hover:bg-[#36363E]"
+          className="min-h-[44px] rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] transition-colors hover:bg-[#34343C]"
         >
           Back
         </button>
@@ -204,14 +241,14 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
           <button
             type="button"
             onClick={() => runOrConfirmDiscard(onEdit)}
-            className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] transition-colors hover:bg-[#36363E]"
+            className="min-h-[44px] rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] transition-colors hover:bg-[#34343C]"
           >
             Edit
           </button>
           <button
             type="button"
             onClick={() => setShowMore(true)}
-            className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] transition-colors hover:bg-[#36363E]"
+            className="min-h-[44px] rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] transition-colors hover:bg-[#34343C]"
           >
             More
           </button>
@@ -219,67 +256,112 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
       </header>
 
       <div className="space-y-4">
-        {/* Hero Progress Block */}
-        <section className="rounded-[28px] bg-[#FA4A21] p-6 text-[#111111] sm:p-7">
-          <p className="text-sm font-medium text-[#111111]">{metaLine}</p>
-          <h1 className="mt-1.5 font-display text-[clamp(1.85rem,5vw,2.6rem)] leading-[1.06] tracking-tight text-[#111111]">
+        {/* Hero Progress Block — preserves project's exact Neon accent identity */}
+        <section className={`${accent.heroCardClass} rounded-[30px] p-5 sm:p-6`}>
+          <p
+            className={`text-xs font-bold uppercase tracking-wider sm:text-xs ${
+              isOrangeHero ? 'text-[#111114]/75' : accent.textClass
+            }`}
+          >
+            {metaLine}
+          </p>
+          <h1
+            className={`mt-1.5 font-display text-[clamp(1.85rem,5vw,2.6rem)] leading-[1.06] tracking-tight ${
+              isOrangeHero ? 'text-[#111114]' : 'text-[#F5F4F1]'
+            }`}
+          >
             {project.name}
           </h1>
-          <p className="mt-2 text-sm font-medium text-[#111111] sm:text-base">
-            Outcome: {project.desired_outcome}
-          </p>
+          {project.desired_outcome && (
+            <p
+              className={`mt-2 text-sm font-medium sm:text-base ${
+                isOrangeHero ? 'text-[#111114]/82' : 'text-[#DFDEE4]'
+              }`}
+            >
+              {project.desired_outcome}
+            </p>
+          )}
           {project.description && (
-            <p className="mt-1 text-sm text-[#111111]/85">{project.description}</p>
+            <p className={`mt-1 text-sm ${isOrangeHero ? 'text-[#111114]/72' : 'text-[#A5A3AA]'}`}>
+              {project.description}
+            </p>
           )}
           {(project.start_date || project.deadline) && (
-            <p className="mt-2 text-xs font-semibold text-[#111111]/85">
-              {project.start_date ? `Start: ${formatShortDate(project.start_date)}` : ''}
-              {project.start_date && project.deadline ? ' · ' : ''}
-              {project.deadline ? `Deadline: ${formatShortDate(project.deadline)}` : ''}
+            <p
+              className={`mt-3 text-xs font-semibold tabular-nums ${
+                isOrangeHero ? 'text-[#111114]/72' : 'text-[#A5A3AA]'
+              }`}
+            >
+              {project.start_date && project.deadline
+                ? `${formatShortDate(project.start_date)} – ${formatShortDate(project.deadline)}`
+                : project.start_date
+                  ? `Starts ${formatShortDate(project.start_date)}`
+                  : `Due ${formatShortDate(project.deadline!)}`}
             </p>
           )}
 
           <div className="mt-5">
             {progress.displayPercent !== null ? (
               <>
-                <div className="font-display text-[clamp(3.2rem,10vw,4.5rem)] leading-[0.9] text-[#111111] tabular-nums">
+                <div
+                  className={`font-display text-[clamp(3.2rem,10vw,4.5rem)] leading-[0.9] tabular-nums ${
+                    isOrangeHero ? 'text-[#111114]' : 'text-[#F5F4F1]'
+                  }`}
+                >
                   {progress.displayPercent}%
                 </div>
-                <div className="mt-3 h-3 w-full overflow-hidden rounded-full bg-[#FDE1D5]/80">
+                <div
+                  className={`mt-3 h-3 w-full overflow-hidden rounded-full ${
+                    isOrangeHero ? 'bg-[#FDE1D5]/70' : 'bg-[#34343C]/90'
+                  }`}
+                >
                   <div
-                    className="progress-fill h-full rounded-full bg-[#111111]"
+                    className={`progress-fill h-full rounded-full ${accent.heroProgressFillClass}`}
                     style={{ width: `${Math.max(2, Math.min(100, progress.displayPercent))}%` }}
                   />
                 </div>
               </>
             ) : (
-              <div className="py-1 font-display text-3xl text-[#111111]">Not started</div>
+              <div
+                className={`py-1 font-display text-3xl ${
+                  isOrangeHero ? 'text-[#111114]/70' : 'text-[#A5A3AA]'
+                }`}
+              >
+                Not started
+              </div>
             )}
 
             <button
               type="button"
               onClick={() => setShowBreakdown((v) => !v)}
-              className="mt-3 flex w-full items-center justify-between gap-2 text-left text-sm font-medium text-[#111111]"
+              className={`mt-3 flex w-full items-center justify-between gap-2 text-left text-sm font-medium ${
+                isOrangeHero ? 'text-[#111114]/82' : 'text-[#D8D7DC]'
+              }`}
             >
               <span>{progress.explanation}</span>
-              {progress.contributors.length > 0 && (
-                showBreakdown ? (
-                  <ChevronUp className="h-4 w-4 shrink-0" />
+              {progress.contributors.length > 0 &&
+                (showBreakdown ? (
+                  <ChevronUp className={`h-4 w-4 shrink-0 ${isOrangeHero ? 'text-[#111114]/75' : 'text-[#A5A3AA]'}`} />
                 ) : (
-                  <ChevronDown className="h-4 w-4 shrink-0" />
-                )
-              )}
+                  <ChevronDown className={`h-4 w-4 shrink-0 ${isOrangeHero ? 'text-[#111114]/75' : 'text-[#A5A3AA]'}`} />
+                ))}
             </button>
 
             {showBreakdown && progress.contributors.length > 0 && (
-              <div className="motion-fade-up mt-3 space-y-1.5 rounded-[18px] bg-[#111111]/12 p-3.5 text-xs font-medium text-[#111111]">
+              <div
+                className={`motion-fade-up mt-3 space-y-1.5 rounded-[18px] p-3.5 text-xs font-medium ${
+                  isOrangeHero
+                    ? 'bg-[#111114]/90 text-[#DFDEE4]'
+                    : 'border border-white/[0.06] bg-[#111114]/80 text-[#DFDEE4]'
+                }`}
+              >
                 {progress.contributors.map((c) => (
                   <div key={c.id} className="flex items-center justify-between gap-3">
                     <span className="truncate">
                       {c.name}
                       {c.isEmptyIncomplete ? ' (empty, counts as 0%)' : ` (${c.completedCount}/${c.eligibleCount})`}
                     </span>
-                    <span className="shrink-0 font-bold tabular-nums">{c.displayPercent}%</span>
+                    <span className="shrink-0 font-bold text-[#F5F4F1] tabular-nums">{c.displayPercent}%</span>
                   </div>
                 ))}
               </div>
@@ -287,37 +369,42 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
           </div>
         </section>
 
-        {/* Ready-to-complete milestone confirmation prompt */}
+        {/* Ready-to-complete milestone confirmation prompt (Lime achievement accent) */}
         {readyMilestones.map(({ milestone }) => (
           <section
             key={milestone.id}
-            className="motion-fade-up flex flex-col gap-3 rounded-[24px] bg-[#1D1D21] p-5 sm:flex-row sm:items-center sm:justify-between"
+            className="motion-fade-up neon-glow-lime flex flex-col gap-3 rounded-[24px] p-5 sm:flex-row sm:items-center sm:justify-between"
           >
             <div>
-              <p className="text-xs font-semibold text-[#C6F21A]">All eligible tasks done</p>
-              <p className="mt-0.5 text-base font-bold text-[#F2F1EE]">
-                “{milestone.name}” — Ready to complete?
+              <p className="text-xs font-bold uppercase tracking-wider text-[#C1F000]">
+                Tasks complete
               </p>
+              <p className="mt-0.5 text-base font-bold text-[#F5F4F1]">{milestone.name}</p>
             </div>
             <button
               type="button"
               onClick={() => onCompleteMilestone(milestone.id)}
-              className="min-h-[44px] shrink-0 rounded-full bg-[#C6F21A] px-5 text-sm font-bold text-[#111111] hover:opacity-90"
+              className="min-h-[44px] shrink-0 rounded-full bg-[#C1F000] px-5 text-sm font-bold text-[#111114] hover:brightness-105"
             >
               Complete milestone
             </button>
           </section>
         ))}
 
-        {/* Next Action Card */}
-        <section className="rounded-[28px] bg-[#1D1D21] p-6">
+        {/* Next Action Card (Cyan task focus indicator) */}
+        <section className="neon-surface rounded-[28px] p-5 sm:p-6">
           <div className="flex items-center justify-between gap-3">
-            <span className="text-sm font-medium text-[#9A9AA2]">Next action</span>
+            <span className="text-xs font-bold uppercase tracking-wider text-[#42C5EB]">
+              Next action
+              {resolvedNextAction.source === 'auto' && (
+                <span className="ml-2 font-semibold text-[#A5A3AA]">· Auto</span>
+              )}
+            </span>
             {openTasks.length > 0 && (
               <button
                 type="button"
                 onClick={() => setShowNextPicker(true)}
-                className="min-h-[44px] px-2 text-xs font-semibold text-[#53C9F0] hover:underline"
+                className="min-h-[44px] px-2 text-xs font-semibold text-[#42C5EB] hover:underline"
               >
                 {nextActionTask ? 'Change' : 'Choose'}
               </button>
@@ -326,27 +413,40 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
 
           {nextActionTask ? (
             <div className="mt-2 space-y-4">
-              <button
-                type="button"
-                onClick={() => runOrConfirmDiscard(() => onEditTask(nextActionTask.id))}
-                className="block text-left font-display text-xl leading-snug text-[#F2F1EE] hover:underline"
-              >
-                {nextActionTask.title}
-              </button>
+              <div>
+                <button
+                  type="button"
+                  onClick={() => runOrConfirmDiscard(() => onEditTask(nextActionTask.id))}
+                  className="block text-left font-display text-xl leading-snug text-[#F5F4F1] hover:underline"
+                >
+                  {nextActionTask.title}
+                </button>
+                {nextActionDateLabel && (
+                  <p
+                    className={`mt-1 text-xs font-medium tabular-nums ${
+                      nextActionDateLabel.startsWith('Overdue')
+                        ? 'text-[#D5A76C]'
+                        : 'text-[#A5A3AA]'
+                    }`}
+                  >
+                    {nextActionDateLabel}
+                  </p>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => onToggleTaskDone(nextActionTask)}
-                className="min-h-[52px] w-full rounded-full bg-[#F2F1EE] px-6 text-base font-bold text-[#111111] transition-opacity hover:opacity-90"
+                className="min-h-[52px] w-full rounded-full bg-[#F5F4F1] px-6 text-base font-bold text-[#111114] transition-opacity hover:opacity-92"
               >
                 Mark done
               </button>
             </div>
           ) : (
             <div className="mt-2 space-y-3">
-              <p className="text-sm text-[#9A9AA2]">
+              <p className="text-sm text-[#A5A3AA]">
                 {openTasks.length > 0
-                  ? 'No next action selected. Choose one open task to focus on next.'
-                  : 'Add an open task to select a next action for this project.'}
+                  ? 'Pick an open task to do next.'
+                  : 'Add a task to pick your next step.'}
               </p>
               <button
                 type="button"
@@ -355,7 +455,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                     ? () => setShowNextPicker(true)
                     : () => runOrConfirmDiscard(onAddTask)
                 }
-                className="min-h-[48px] w-full rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E]"
+                className="min-h-[48px] w-full rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] hover:bg-[#34343C]"
               >
                 {openTasks.length > 0 ? 'Select next action' : 'Add task'}
               </button>
@@ -363,34 +463,30 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
           )}
         </section>
 
-        {/* Milestones Summary Card */}
-        <section className="rounded-[28px] bg-[#1D1D21] p-6">
+        {/* Milestones Summary Card (Lime achievement accent) */}
+        <section className="neon-surface rounded-[28px] p-5 sm:p-6">
           <button
             type="button"
             onClick={() => runOrConfirmDiscard(onOpenMilestones)}
             className="mb-2 flex min-h-[44px] w-full items-center justify-between text-left"
           >
             <div>
-              <h2 className="font-display text-xl text-[#F2F1EE]">Milestones</h2>
+              <h2 className="font-display text-xl text-[#F5F4F1]">Milestones</h2>
               {weekSchedule.hasSchedule && (
-                <p className="mt-0.5 text-xs font-medium text-[#9A9AA2] tabular-nums">
+                <p className="mt-0.5 text-xs font-medium text-[#A5A3AA] tabular-nums">
                   This week · {weekSchedule.weekLabel}
                 </p>
               )}
             </div>
-            <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-[#9A9AA2]">
+            <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-[#C1F000]">
               {weekSchedule.hasSchedule ? 'View all' : 'Manage'} <ChevronRight className="h-4 w-4" />
             </span>
           </button>
 
           {projectMilestones.length === 0 ? (
-            <p className="text-sm text-[#9A9AA2]">
-              No milestones yet. Add milestones to break this project into equal-weight stages.
-            </p>
+            <p className="text-sm text-[#A5A3AA]">No milestones yet.</p>
           ) : visibleMilestones.length === 0 ? (
-            <p className="text-sm text-[#9A9AA2]">
-              No milestones scheduled for this week.
-            </p>
+            <p className="text-sm text-[#A5A3AA]">Nothing due this week.</p>
           ) : (
             <div className="space-y-2">
               {visibleMilestones.map((m) => {
@@ -409,25 +505,29 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                     key={m.id}
                     type="button"
                     onClick={() => runOrConfirmDiscard(() => onOpenMilestone(m.id))}
-                    className="flex min-h-[48px] w-full items-center gap-3.5 rounded-[16px] px-1 py-1 text-left transition-colors hover:bg-[#2A2A30]/50"
+                    className="flex min-h-[48px] w-full items-center gap-3.5 rounded-[16px] px-1 py-1 text-left transition-colors hover:bg-[#24242B]/70"
                   >
                     <span
                       aria-hidden="true"
                       className={`h-5 w-5 shrink-0 rounded-full ${
                         done
-                          ? 'bg-[#C6F21A]'
+                          ? 'bg-[#C1F000] shadow-[0_0_8px_rgba(193,240,0,0.45)]'
                           : m.status === MilestoneStatus.InProgress
-                            ? 'border-[3px] border-[#C6F21A]'
-                            : 'border-[3px] border-[#6A6A74]'
+                            ? 'border-[3px] border-[#C1F000]'
+                            : 'border-[3px] border-[#5E5E68]'
                       }`}
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-medium text-[#F2F1EE] sm:text-base">
-                        {m.name}, {mp.label}
-                        {done ? ', completed' : m.status === MilestoneStatus.InProgress ? `, ${formatMilestoneStatus(m.status).toLowerCase()}` : ''}
+                      <span className="flex items-baseline justify-between gap-3">
+                        <span className="truncate text-sm font-medium text-[#F5F4F1] sm:text-base">
+                          {m.name}
+                        </span>
+                        <span className="shrink-0 text-xs font-medium text-[#A5A3AA] tabular-nums">
+                          {mp.label}
+                        </span>
                       </span>
                       {dateLabel && (
-                        <span className="block text-xs text-[#9A9AA2] tabular-nums">
+                        <span className="mt-0.5 block text-xs text-[#A5A3AA] tabular-nums">
                           {dateLabel}
                         </span>
                       )}
@@ -439,30 +539,30 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
           )}
         </section>
 
-        {/* Tasks Summary Card */}
-        <section className="rounded-[28px] bg-[#1D1D21] p-6">
+        {/* Tasks Summary Card (Cyan task accent) */}
+        <section className="neon-surface rounded-[28px] p-5 sm:p-6">
           <button
             type="button"
             onClick={() => runOrConfirmDiscard(onOpenTasks)}
             className="mb-2 flex min-h-[44px] w-full items-center justify-between text-left"
           >
             <div>
-              <h2 className="font-display text-xl text-[#F2F1EE]">Tasks</h2>
+              <h2 className="font-display text-xl text-[#F5F4F1]">Tasks</h2>
               {weekSchedule.hasSchedule && (
-                <p className="mt-0.5 text-xs font-medium text-[#9A9AA2] tabular-nums">
+                <p className="mt-0.5 text-xs font-medium text-[#A5A3AA] tabular-nums">
                   This week · {weekSchedule.weekLabel}
                 </p>
               )}
             </div>
-            <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-[#9A9AA2]">
+            <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-[#42C5EB]">
               View all <ChevronRight className="h-4 w-4" />
             </span>
           </button>
 
           {projectTasks.length === 0 ? (
-            <p className="mb-4 text-sm text-[#9A9AA2]">No tasks added yet.</p>
+            <p className="mb-4 text-sm text-[#A5A3AA]">No tasks yet.</p>
           ) : visibleTasks.length === 0 ? (
-            <p className="mb-4 text-sm text-[#9A9AA2]">No tasks scheduled for this week.</p>
+            <p className="mb-4 text-sm text-[#A5A3AA]">Nothing due this week.</p>
           ) : (
             <div className="mb-4 space-y-1.5">
               {visibleTasks.slice(0, 6).map((t) => {
@@ -479,7 +579,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                 return (
                   <div
                     key={t.id}
-                    className="flex min-h-[48px] items-center gap-2 rounded-[16px] hover:bg-[#2A2A30]/40"
+                    className="flex min-h-[48px] items-center gap-2 rounded-[16px] hover:bg-[#24242B]/60"
                   >
                     <button
                       type="button"
@@ -492,10 +592,10 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                       <span
                         className={`h-5 w-5 rounded-full transition-colors ${
                           done
-                            ? 'bg-[#C6F21A]'
+                            ? 'bg-[#C1F000] shadow-[0_0_8px_rgba(193,240,0,0.4)]'
                             : cancelled
-                              ? 'bg-[#6A6A74]'
-                              : 'border-[3px] border-[#C6F21A]'
+                              ? 'bg-[#5E5E68]'
+                              : 'border-[3px] border-[#42C5EB]/80'
                         }`}
                       />
                     </button>
@@ -504,13 +604,13 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                       onClick={() => runOrConfirmDiscard(() => onEditTask(t.id))}
                       className={`min-h-[44px] min-w-0 flex-1 py-2 text-left text-sm sm:text-base ${
                         done || cancelled
-                          ? 'text-[#9A9AA2] line-through'
-                          : 'font-medium text-[#F2F1EE]'
+                          ? 'text-[#A5A3AA] line-through'
+                          : 'font-medium text-[#F5F4F1]'
                       }`}
                     >
                       <span className="block truncate">{t.title}</span>
                       {weekSchedule.hasSchedule && taskDateLabel && (
-                        <span className="block truncate text-xs font-normal text-[#9A9AA2] tabular-nums">
+                        <span className="block truncate text-xs font-normal text-[#A5A3AA] tabular-nums">
                           {taskDateLabel}
                         </span>
                       )}
@@ -522,7 +622,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => runOrConfirmDiscard(onOpenTasks)}
-                  className="pt-1 text-xs font-semibold text-[#53C9F0] hover:underline"
+                  className="pt-1 text-xs font-semibold text-[#42C5EB] hover:underline"
                 >
                   {weekSchedule.hasSchedule
                     ? `Show all ${visibleTasks.length} tasks this week`
@@ -535,21 +635,21 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
           <button
             type="button"
             onClick={() => runOrConfirmDiscard(onAddTask)}
-            className="min-h-[48px] w-full rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] transition-colors hover:bg-[#36363E]"
+            className="min-h-[48px] w-full rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] transition-colors hover:bg-[#34343C]"
           >
             Add task
           </button>
         </section>
 
-        {/* Project Notes (single plain-text field per 04 §11) */}
-        <section className="rounded-[28px] bg-[#1D1D21] p-6">
+        {/* Project Notes */}
+        <section className="neon-surface rounded-[28px] p-5 sm:p-6">
           <div className="mb-2 flex items-center justify-between gap-3">
-            <h2 className="font-display text-xl text-[#F2F1EE]">Notes</h2>
+            <h2 className="font-display text-xl text-[#F5F4F1]">Notes</h2>
             {!editingNotes && (
               <button
                 type="button"
                 onClick={() => setEditingNotes(true)}
-                className="min-h-[44px] px-2 text-xs font-semibold text-[#53C9F0] hover:underline"
+                className="min-h-[44px] px-2 text-xs font-semibold text-[#42C5EB] hover:underline"
               >
                 {project.notes ? 'Edit' : 'Add notes'}
               </button>
@@ -568,10 +668,10 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                   if (notesSaveError) setNotesSaveError(null);
                 }}
                 placeholder="Keep brief context or reminders for this project…"
-                className="w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] p-4 text-sm text-[#F2F1EE] placeholder:text-[#9A9AA2] disabled:opacity-60"
+                className="w-full rounded-[20px] border border-[#5E5E68] bg-[#111114] p-4 text-sm text-[#F5F4F1] placeholder:text-[#A5A3AA] focus:border-[#42C5EB] focus:outline-none disabled:opacity-60"
               />
               {notesSaveError && (
-                <p role="alert" className="text-xs font-medium text-[#E08E89]">
+                <p role="alert" className="text-xs font-medium text-[#E07670]">
                   {notesSaveError}
                 </p>
               )}
@@ -586,7 +686,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                       setEditingNotes(false);
                     })
                   }
-                  className="min-h-[44px] flex-1 rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] disabled:opacity-60"
+                  className="min-h-[44px] flex-1 rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] disabled:opacity-60"
                 >
                   Cancel
                 </button>
@@ -614,14 +714,14 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                       setSavingNotes(false);
                     }
                   }}
-                  className="min-h-[44px] flex-1 rounded-full bg-[#F2F1EE] px-5 text-sm font-bold text-[#111111] disabled:opacity-60"
+                  className="min-h-[44px] flex-1 rounded-full bg-[#FF4B1F] px-5 text-sm font-bold text-[#111114] disabled:opacity-60"
                 >
                   {savingNotes ? 'Saving…' : 'Save notes'}
                 </button>
               </div>
             </div>
           ) : (
-            <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#D6D6DB]">
+            <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#D8D7DC]">
               {project.notes || 'No notes yet.'}
             </p>
           )}
@@ -631,13 +731,13 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
         <button
           type="button"
           onClick={() => setShowHistory(true)}
-          className="min-h-[52px] w-full rounded-full bg-[#2A2A30] px-6 text-sm font-semibold text-[#F2F1EE] transition-colors hover:bg-[#36363E]"
+          className="min-h-[52px] w-full rounded-full border border-white/[0.08] bg-[#24242B] px-6 text-sm font-semibold text-[#F5F4F1] transition-colors hover:bg-[#34343C]"
         >
           History
         </button>
       </div>
 
-      {/* More Actions Modal (Lifecycle & Attention Roles — NEVER Delete!) */}
+      {/* More Actions Modal */}
       <Modal open={showMore} title="Project actions" onClose={() => setShowMore(false)}>
         <div className="space-y-2.5">
           {project.status === ProjectStatus.Planned && (
@@ -647,7 +747,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                 setShowMore(false);
                 await onActivatePlanned();
               }}
-              className="min-h-[50px] w-full rounded-full bg-[#F2F1EE] px-5 font-bold text-[#111111]"
+              className="min-h-[50px] w-full rounded-full bg-[#42C5EB] px-5 font-bold text-[#111114]"
             >
               Activate project
             </button>
@@ -662,7 +762,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                     setShowMore(false);
                     onRequestRole(AttentionRole.Main);
                   }}
-                  className="min-h-[50px] w-full rounded-full bg-[#FA4A21] px-5 font-bold text-[#111111]"
+                  className="min-h-[50px] w-full rounded-full bg-[#FF4B1F] px-5 font-bold text-[#111114]"
                 >
                   Set as Main project
                 </button>
@@ -674,7 +774,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                     setShowMore(false);
                     onRequestRole(AttentionRole.Secondary);
                   }}
-                  className="min-h-[50px] w-full rounded-full bg-[#2A2A30] px-5 font-semibold text-[#F2F1EE] hover:bg-[#36363E]"
+                  className="min-h-[50px] w-full rounded-full border border-[#8957F5]/40 bg-[#8957F5]/18 px-5 font-semibold text-[#D2C2FF] hover:bg-[#8957F5]/26"
                 >
                   Set as Secondary project
                 </button>
@@ -686,7 +786,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                     setShowMore(false);
                     await onClearRole();
                   }}
-                  className="min-h-[50px] w-full rounded-full bg-[#2A2A30] px-5 font-semibold text-[#F2F1EE] hover:bg-[#36363E]"
+                  className="min-h-[50px] w-full rounded-full border border-white/[0.08] bg-[#24242B] px-5 font-semibold text-[#F5F4F1] hover:bg-[#34343C]"
                 >
                   Remove attention role (keep Active)
                 </button>
@@ -697,7 +797,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                   setShowMore(false);
                   await onPause();
                 }}
-                className="min-h-[50px] w-full rounded-full bg-[#2A2A30] px-5 font-semibold text-[#F2F1EE] hover:bg-[#36363E]"
+                className="min-h-[50px] w-full rounded-full border border-white/[0.08] bg-[#24242B] px-5 font-semibold text-[#F5F4F1] hover:bg-[#34343C]"
               >
                 Pause project
               </button>
@@ -707,7 +807,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                   setShowMore(false);
                   onOpenCompleteProject();
                 }}
-                className="min-h-[50px] w-full rounded-full bg-[#2A2A30] px-5 font-semibold text-[#C6F21A] hover:bg-[#36363E]"
+                className="min-h-[50px] w-full rounded-full border border-[#C1F000]/30 bg-[#C1F000]/12 px-5 font-semibold text-[#C1F000] hover:bg-[#C1F000]/20"
               >
                 Complete project
               </button>
@@ -722,7 +822,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                   setShowMore(false);
                   await onResume();
                 }}
-                className="min-h-[50px] w-full rounded-full bg-[#F2F1EE] px-5 font-bold text-[#111111]"
+                className="min-h-[50px] w-full rounded-full bg-[#42C5EB] px-5 font-bold text-[#111114]"
               >
                 Resume project (Active, no role)
               </button>
@@ -732,7 +832,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                   setShowMore(false);
                   onOpenCompleteProject();
                 }}
-                className="min-h-[50px] w-full rounded-full bg-[#2A2A30] px-5 font-semibold text-[#C6F21A] hover:bg-[#36363E]"
+                className="min-h-[50px] w-full rounded-full border border-[#C1F000]/30 bg-[#C1F000]/12 px-5 font-semibold text-[#C1F000] hover:bg-[#C1F000]/20"
               >
                 Complete project
               </button>
@@ -746,7 +846,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                 setShowMore(false);
                 await onReopenProject();
               }}
-              className="min-h-[50px] w-full rounded-full bg-[#F2F1EE] px-5 font-bold text-[#111111]"
+              className="min-h-[50px] w-full rounded-full bg-[#F5F4F1] px-5 font-bold text-[#111114]"
             >
               Reopen project (Active, no role)
             </button>
@@ -759,7 +859,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                 setShowMore(false);
                 await onRestore();
               }}
-              className="min-h-[50px] w-full rounded-full bg-[#F2F1EE] px-5 font-bold text-[#111111]"
+              className="min-h-[50px] w-full rounded-full bg-[#F5F4F1] px-5 font-bold text-[#111114]"
             >
               Restore project
             </button>
@@ -770,13 +870,13 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                 setShowMore(false);
                 await onArchive();
               }}
-              className="min-h-[50px] w-full rounded-full bg-[#2A2A30] px-5 font-semibold text-[#D5A76C] hover:bg-[#36363E]"
+              className="min-h-[50px] w-full rounded-full border border-[#D5A76C]/25 bg-[#24242B] px-5 font-semibold text-[#D5A76C] hover:bg-[#34343C]"
             >
               Archive project
             </button>
           )}
 
-          <p className="pt-2 text-center text-xs text-[#9A9AA2]">
+          <p className="pt-2 text-center text-xs text-[#A5A3AA]">
             Projects are never deleted—archiving keeps all milestones, tasks, and history safely.
           </p>
         </div>
@@ -790,7 +890,11 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
       >
         <div className="space-y-2.5">
           {openTasks.map((t) => {
-            const selected = project.next_action_task_id === t.id;
+            const isManualSelected = project.next_action_task_id === t.id;
+            const isAutoSelected =
+              !project.next_action_task_id && resolvedNextAction.task?.id === t.id;
+            const selected = isManualSelected || isAutoSelected;
+            const taskDate = t.scheduled_at || t.due_at;
             return (
               <button
                 key={t.id}
@@ -799,14 +903,25 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                   await onSelectNextAction(t.id);
                   setShowNextPicker(false);
                 }}
-                className={`flex min-h-[50px] w-full items-center justify-between rounded-[20px] px-4 py-3 text-left text-sm font-medium ${
+                className={`flex min-h-[50px] w-full items-center justify-between gap-3 rounded-[20px] border px-4 py-3 text-left text-sm font-medium ${
                   selected
-                    ? 'bg-[#F2F1EE] text-[#111111]'
-                    : 'bg-[#2A2A30] text-[#F2F1EE] hover:bg-[#36363E]'
+                    ? 'border-[#42C5EB]/60 bg-[#42C5EB]/18 text-[#F5F4F1]'
+                    : 'border-white/[0.06] bg-[#24242B] text-[#F5F4F1] hover:bg-[#34343C]'
                 }`}
               >
-                <span className="truncate">{t.title}</span>
-                {selected && <span className="ml-2 shrink-0 text-xs font-bold">Selected</span>}
+                <div className="min-w-0">
+                  <span className="block truncate">{t.title}</span>
+                  {taskDate && (
+                    <span className="mt-0.5 block text-xs text-[#A5A3AA] tabular-nums">
+                      {t.scheduled_at ? `Scheduled ${formatShortDate(t.scheduled_at)}` : `Due ${formatShortDate(t.due_at)}`}
+                    </span>
+                  )}
+                </div>
+                {isManualSelected ? (
+                  <span className="shrink-0 text-xs font-bold text-[#42C5EB]">Selected</span>
+                ) : isAutoSelected ? (
+                  <span className="shrink-0 text-xs font-bold text-[#42C5EB]">Auto</span>
+                ) : null}
               </button>
             );
           })}
@@ -817,9 +932,11 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
                 await onSelectNextAction(null);
                 setShowNextPicker(false);
               }}
-              className="min-h-[48px] w-full rounded-full bg-[#121214] px-5 text-sm font-semibold text-[#9A9AA2] hover:text-[#F2F1EE]"
+              className="min-h-[48px] w-full rounded-full border border-white/[0.06] bg-[#111114] px-5 text-sm font-semibold text-[#A5A3AA] hover:text-[#F5F4F1]"
             >
-              Clear next action
+              {autoCandidate
+                ? `Auto-pick by date (${autoCandidate.task.title})`
+                : 'Clear next action'}
             </button>
           )}
         </div>
@@ -828,13 +945,13 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
       {/* History Modal */}
       <Modal open={showHistory} title="Project history" onClose={() => setShowHistory(false)}>
         {projectActivities.length === 0 ? (
-          <p className="text-sm text-[#9A9AA2]">No recorded changes yet.</p>
+          <p className="text-sm text-[#A5A3AA]">No recorded changes yet.</p>
         ) : (
           <div className="space-y-3">
             {projectActivities.map((a) => (
-              <div key={a.id} className="rounded-[18px] bg-[#121214] p-4">
-                <p className="text-sm font-medium text-[#F2F1EE]">{a.summary}</p>
-                <p className="mt-1 text-xs text-[#9A9AA2] tabular-nums">
+              <div key={a.id} className="rounded-[18px] border border-white/[0.06] bg-[#111114] p-4">
+                <p className="text-sm font-medium text-[#F5F4F1]">{a.summary}</p>
+                <p className="mt-1 text-xs text-[#A5A3AA] tabular-nums">
                   {formatDateTime(a.created_at)}
                 </p>
               </div>
@@ -842,6 +959,7 @@ export const ProjectDetailsScreen: React.FC<ProjectDetailsScreenProps> = ({
           </div>
         )}
       </Modal>
+
       {/* Confirm discarding dirty project notes */}
       <ConfirmModal
         open={confirmDiscardOpen}

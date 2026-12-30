@@ -102,11 +102,11 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   return (
     <div className="mx-auto w-full max-w-2xl px-5 pb-24 pt-6 sm:px-8 lg:max-w-4xl lg:px-10 lg:pb-14 lg:pt-10">
       <header className="mb-5 flex items-center justify-between gap-4">
-        <h1 className="font-display text-3xl tracking-tight text-[#F2F1EE]">Settings</h1>
+        <h1 className="font-display text-3xl tracking-tight text-[#F5F4F1]">Settings</h1>
         <button
           type="button"
           onClick={onBack}
-          className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E]"
+          className="min-h-[44px] rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] hover:bg-[#34343C]"
         >
           Back
         </button>
@@ -114,25 +114,23 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
       <div className="space-y-4">
         {/* Account & Cross-Device Cloud Sync */}
-        <section className="rounded-[28px] bg-[#1D1D21] p-6">
+        <section className="neon-glow-cyan rounded-[28px] p-5 sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 className="font-display text-xl text-[#F2F1EE]">Account &amp; cloud sync</h2>
-              <p className="mt-1 text-sm text-[#9A9AA2]">
-                {user
-                  ? SYNC_STATUS_LABEL[syncStatus]
-                  : 'Optional. Sign in with Google to sync projects across devices.'}
+              <h2 className="font-display text-xl text-[#F5F4F1]">Account &amp; cloud sync</h2>
+              <p className="mt-1 text-sm text-[#A5A3AA]">
+                {user ? SYNC_STATUS_LABEL[syncStatus] : 'Optional Google sync across devices.'}
               </p>
             </div>
             <Cloud
               className={`mt-1 h-5 w-5 shrink-0 ${
                 syncStatus === 'synced'
-                  ? 'text-[#C6F21A]'
+                  ? 'text-[#C1F000]'
                   : syncStatus === 'error' || syncStatus === 'needs_choice'
-                    ? 'text-[#E08E89]'
+                    ? 'text-[#E07670]'
                     : syncStatus === 'offline'
                       ? 'text-[#D5A76C]'
-                      : 'text-[#9A9AA2]'
+                      : 'text-[#42C5EB]'
               }`}
               aria-hidden="true"
             />
@@ -140,7 +138,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
           {user ? (
             <div className="mt-4 space-y-4">
-              <div className="flex items-center gap-3 rounded-[18px] bg-[#121214] p-3.5">
+              <div className="flex items-center gap-3 rounded-[18px] border border-white/[0.06] bg-[#111114]/80 p-3.5">
                 {user.photoURL ? (
                   <img
                     src={user.photoURL}
@@ -149,25 +147,25 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     className="h-10 w-10 shrink-0 rounded-full object-cover"
                   />
                 ) : (
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#2A2A30] font-display text-sm text-[#F2F1EE]">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#24242B] font-display text-sm text-[#F5F4F1]">
                     {(user.displayName || user.email || 'T').slice(0, 1).toUpperCase()}
                   </div>
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-[#F2F1EE]">
+                  <p className="truncate text-sm font-semibold text-[#F5F4F1]">
                     {user.displayName || 'Trakr account'}
                   </p>
-                  <p className="truncate text-xs text-[#9A9AA2]">{user.email}</p>
+                  <p className="truncate text-xs text-[#A5A3AA]">{user.email}</p>
                 </div>
               </div>
 
-              <div className="space-y-1 text-xs text-[#9A9AA2] tabular-nums">
+              <div className="space-y-1 text-xs text-[#A5A3AA] tabular-nums">
                 <p>
                   Last synced: {lastSyncedAt ? formatDateTime(lastSyncedAt) : 'Not synced yet'}
                   {pendingUpload ? ' · Pending local edits' : ''}
                 </p>
                 {syncError && (
-                  <p role="alert" className="text-[#E08E89]">
+                  <p role="alert" className="text-[#E07670]">
                     {syncError}
                   </p>
                 )}
@@ -178,10 +176,10 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                   type="button"
                   disabled={syncStatus === 'syncing' || syncStatus === 'connecting'}
                   onClick={() => void onSyncNow()}
-                  className="flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E] disabled:opacity-50"
+                  className="flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] hover:bg-[#34343C] disabled:opacity-50"
                 >
                   <RefreshCw
-                    className={`h-4 w-4 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`}
+                    className={`h-4 w-4 text-[#42C5EB] ${syncStatus === 'syncing' ? 'animate-spin' : ''}`}
                   />
                   <span>{syncStatus === 'syncing' ? 'Syncing…' : 'Sync now'}</span>
                 </button>
@@ -189,7 +187,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                   type="button"
                   disabled={authBusy || signingOut}
                   onClick={() => setShowSignOutModal(true)}
-                  className="flex min-h-[46px] items-center justify-center gap-2 rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E] disabled:opacity-50"
+                  className="flex min-h-[46px] items-center justify-center gap-2 rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] hover:bg-[#34343C] disabled:opacity-50"
                 >
                   <LogOut className="h-4 w-4" />
                   <span>Sign out</span>
@@ -202,13 +200,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 type="button"
                 disabled={authBusy}
                 onClick={() => void onSignInGoogle()}
-                className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-full bg-[#F2F1EE] px-6 text-sm font-bold text-[#111111] transition-opacity hover:opacity-90 disabled:opacity-50"
+                className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-full bg-[#F5F4F1] px-6 text-sm font-bold text-[#111114] transition-opacity hover:opacity-92 disabled:opacity-50"
               >
                 <Cloud className="h-4 w-4" />
                 <span>{authBusy ? 'Signing in…' : 'Sign in with Google'}</span>
               </button>
               {authError && (
-                <p role="alert" className="text-xs text-[#E08E89]">
+                <p role="alert" className="text-xs text-[#E07670]">
                   {authError}
                 </p>
               )}
@@ -216,29 +214,24 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           )}
         </section>
 
-        {/* Your Data (Solid Orange Block matching Settings mockup) */}
-        <section className="rounded-[28px] bg-[#FA4A21] p-6 text-[#111111]">
-          <h2 className="font-display text-2xl text-[#111111]">Your data</h2>
-          <p className="mt-1.5 text-sm font-medium text-[#111111]">
+        {/* Your Data — vibrant Orange Neon block */}
+        <section className="neon-main-gradient rounded-[30px] p-5 text-[#111114] sm:p-6">
+          <h2 className="font-display text-2xl text-[#111114]">Your data</h2>
+          <p className="mt-1 text-sm font-semibold text-[#111114]/80">
             {user
-              ? 'Stored locally in IndexedDB and synced to your private Google account. Backup files are not encrypted.'
-              : 'Stored locally on this device in IndexedDB. Backup files are not encrypted.'}
+              ? "Saved locally and synced. Backups aren't encrypted."
+              : "Saved on this device. Backups aren't encrypted."}
           </p>
-          <p className="mt-2 text-xs font-semibold text-[#111111]/85 tabular-nums">
-            Last backup exported:{' '}
-            {lastBackupExportedAt ? formatDateTime(lastBackupExportedAt) : 'Not exported yet'}
+          <p className="mt-2 text-xs font-bold text-[#111114]/75 tabular-nums">
+            Last backup: {lastBackupExportedAt ? formatDateTime(lastBackupExportedAt) : 'Never'}
+            {storagePersisted === false ? ' · Export regularly' : ''}
           </p>
-          {storagePersisted === false && (
-            <p className="mt-1 text-xs font-medium text-[#111111]/80">
-              Browser storage is best-effort — export regular backups to keep your data safe.
-            </p>
-          )}
 
           <div className="mt-5 space-y-3">
             <button
               type="button"
               onClick={() => setShowExportWarning(true)}
-              className="min-h-[52px] w-full rounded-full bg-[#111111] px-6 text-sm font-bold text-[#F2F1EE] hover:opacity-90"
+              className="min-h-[52px] w-full rounded-full bg-[#111114] px-6 text-sm font-bold text-[#F5F4F1] transition-opacity hover:opacity-92"
             >
               Export backup
             </button>
@@ -248,14 +241,14 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 setRestoreError(null);
                 fileInputRef.current?.click();
               }}
-              className="min-h-[52px] w-full rounded-full bg-[#111111] px-6 text-sm font-bold text-[#F2F1EE] hover:opacity-90"
+              className="min-h-[52px] w-full rounded-full bg-[#111114]/88 px-6 text-sm font-bold text-[#F5F4F1] transition-opacity hover:opacity-92"
             >
               Restore backup
             </button>
             <button
               type="button"
               onClick={onOpenTrash}
-              className="min-h-[48px] w-full rounded-full bg-[#FDE1D5]/80 px-6 text-sm font-bold text-[#111111] transition-colors hover:bg-[#FDE1D5]"
+              className="min-h-[48px] w-full rounded-full bg-[#FDE1D5]/80 px-6 text-sm font-bold text-[#111114] transition-colors hover:bg-[#FDE1D5]"
             >
               Recently deleted{deletedCount > 0 ? ` (${deletedCount})` : ''}
             </button>
@@ -272,7 +265,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           {restoreError && (
             <p
               role="alert"
-              className="mt-4 rounded-[16px] bg-[#111111] px-4 py-3 text-xs font-medium text-[#E08E89]"
+              className="mt-4 rounded-[16px] bg-[#111114] px-4 py-3 text-xs font-medium text-[#E07670]"
             >
               Restore blocked: {restoreError} Your current data was not changed.
             </p>
@@ -280,21 +273,21 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         </section>
 
         {/* Weekly Target */}
-        <section className="rounded-[28px] bg-[#1D1D21] p-6">
-          <h2 className="font-display text-xl text-[#F2F1EE]">Weekly target</h2>
+        <section className="neon-surface rounded-[28px] p-5 sm:p-6">
+          <h2 className="font-display text-xl text-[#F5F4F1]">Weekly target</h2>
           <div className="my-4 flex items-center justify-between gap-4">
             <button
               type="button"
               aria-label="Decrease weekly target"
               disabled={weeklyTarget <= MIN_WEEKLY_TARGET}
               onClick={() => void onChangeWeeklyTarget(weeklyTarget - 1)}
-              className="flex h-12 w-12 items-center justify-center rounded-full bg-[#2A2A30] text-[#F2F1EE] hover:bg-[#36363E] disabled:opacity-35"
+              className="flex h-12 w-12 items-center justify-center rounded-full border border-white/[0.08] bg-[#24242B] text-[#F5F4F1] hover:bg-[#34343C] disabled:opacity-35"
             >
               <Minus className="h-5 w-5" />
             </button>
             <span
               data-testid="weekly-target-value"
-              className="font-display text-4xl text-[#F2F1EE] tabular-nums"
+              className="font-display text-4xl text-[#42C5EB] tabular-nums"
             >
               {weeklyTarget}
             </span>
@@ -303,27 +296,27 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               aria-label="Increase weekly target"
               disabled={weeklyTarget >= MAX_WEEKLY_TARGET}
               onClick={() => void onChangeWeeklyTarget(weeklyTarget + 1)}
-              className="flex h-12 w-12 items-center justify-center rounded-full bg-[#2A2A30] text-[#F2F1EE] hover:bg-[#36363E] disabled:opacity-35"
+              className="flex h-12 w-12 items-center justify-center rounded-full border border-white/[0.08] bg-[#24242B] text-[#F5F4F1] hover:bg-[#34343C] disabled:opacity-35"
             >
               <Plus className="h-5 w-5" />
             </button>
           </div>
-          <p className="text-sm text-[#9A9AA2]">
-            Tasks per week, counted from Monday ({MIN_WEEKLY_TARGET}–{MAX_WEEKLY_TARGET})
+          <p className="text-center text-xs font-medium text-[#A5A3AA] tabular-nums">
+            Per week · Mon–Sun · {MIN_WEEKLY_TARGET}–{MAX_WEEKLY_TARGET}
           </p>
         </section>
 
         {/* Install PWA card (suppressed when already running in standalone mode) */}
         {!isInstalled && (isInstallable || isIOS) && (
-          <section className="rounded-[28px] bg-[#1D1D21] p-6">
-            <h2 className="font-display text-xl text-[#F2F1EE]">Install app</h2>
-            <p className="mt-1 text-sm text-[#9A9AA2]">
-              Add Trakr to your home screen for full offline access.
+          <section className="neon-glow-violet rounded-[28px] p-5 sm:p-6">
+            <h2 className="font-display text-xl text-[#F5F4F1]">Install app</h2>
+            <p className="mt-1 text-sm text-[#A5A3AA]">
+              Add to your home screen for offline use.
             </p>
             <button
               type="button"
               onClick={() => (isInstallable ? void install() : setShowIOSGuide(true))}
-              className="mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#F2F1EE] px-6 text-sm font-bold text-[#111111]"
+              className="mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#F5F4F1] px-6 text-sm font-bold text-[#111114]"
             >
               <Download className="h-4 w-4" />
               {isInstallable ? 'Install Trakr' : 'How to install on iOS'}
@@ -332,44 +325,49 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         )}
 
         {/* Appearance note */}
-        <section className="rounded-[28px] bg-[#1D1D21] p-6">
-          <h2 className="font-display text-xl text-[#F2F1EE]">Appearance</h2>
-          <p className="mt-2 text-sm text-[#9A9AA2]">
-            Dark theme with Orange accent is fixed for this release. Attention limits are fixed at
-            one Main and up to two Secondary projects.
-          </p>
+        <section className="neon-surface rounded-[28px] p-5 sm:p-6">
+          <h2 className="font-display text-xl text-[#F5F4F1]">Appearance</h2>
+          <div className="mt-2.5 flex items-center gap-2">
+            <span className="h-3.5 w-3.5 rounded-full bg-[#FF4B1F]" aria-hidden="true" />
+            <span className="h-3.5 w-3.5 rounded-full bg-[#42C5EB]" aria-hidden="true" />
+            <span className="h-3.5 w-3.5 rounded-full bg-[#C1F000]" aria-hidden="true" />
+            <span className="h-3.5 w-3.5 rounded-full bg-[#8957F5]" aria-hidden="true" />
+            <p className="ml-1 text-sm text-[#A5A3AA]">
+              Dark Neon · 1 Main, 2 Secondary
+            </p>
+          </div>
         </section>
 
         {/* About */}
-        <section className="rounded-[28px] bg-[#1D1D21] p-6">
-          <h2 className="font-display text-xl text-[#F2F1EE]">About</h2>
+        <section className="neon-surface rounded-[28px] p-5 sm:p-6">
+          <h2 className="font-display text-xl text-[#F5F4F1]">About</h2>
           <div className="mt-4 space-y-4">
             <div className="flex items-center justify-between gap-4">
               <div>
-                <p className="font-semibold text-[#F2F1EE]">Privacy</p>
-                <p className="text-sm text-[#9A9AA2]">
-                  {user ? 'Private account sync enabled' : 'Local-first · optional sync'}
+                <p className="font-semibold text-[#F5F4F1]">Privacy</p>
+                <p className="text-xs font-medium text-[#A5A3AA]">
+                  {user ? 'Synced to account' : 'Local only'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowPrivacy(true)}
-                className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E]"
+                className="min-h-[44px] rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] hover:bg-[#34343C]"
               >
                 View
               </button>
             </div>
             <div className="flex items-center justify-between gap-4">
               <div>
-                <p className="font-semibold text-[#F2F1EE]">Version</p>
-                <p className="text-sm text-[#9A9AA2] tabular-nums">
-                  1.0 (Schema v{CURRENT_SCHEMA_VERSION})
+                <p className="font-semibold text-[#F5F4F1]">Version</p>
+                <p className="text-xs font-medium text-[#A5A3AA] tabular-nums">
+                  1.0 · Schema v{CURRENT_SCHEMA_VERSION}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowVersion(true)}
-                className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E]"
+                className="min-h-[44px] rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] hover:bg-[#34343C]"
               >
                 Details
               </button>
@@ -384,7 +382,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         title="Export unencrypted backup"
         onClose={() => setShowExportWarning(false)}
       >
-        <div className="space-y-4 text-sm text-[#D6D6DB]">
+        <div className="space-y-4 text-sm text-[#D8D7DC]">
           <p>
             This JSON backup file contains all of your projects, milestones, tasks, notes, Inbox
             items, and history—including archived and soft-deleted records.
@@ -396,7 +394,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             <button
               type="button"
               onClick={() => setShowExportWarning(false)}
-              className="min-h-[48px] flex-1 rounded-full bg-[#2A2A30] font-semibold text-[#F2F1EE]"
+              className="min-h-[48px] flex-1 rounded-full border border-white/[0.08] bg-[#24242B] font-semibold text-[#F5F4F1]"
             >
               Cancel
             </button>
@@ -406,7 +404,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 setShowExportWarning(false);
                 void onExportBackup();
               }}
-              className="min-h-[48px] flex-1 rounded-full bg-[#FA4A21] font-bold text-[#111111]"
+              className="min-h-[48px] flex-1 rounded-full bg-[#FF4B1F] font-bold text-[#111114]"
             >
               Download backup
             </button>
@@ -421,13 +419,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         onClose={() => setPendingRestore(null)}
       >
         {pendingRestore && (
-          <div className="space-y-4 text-sm text-[#D6D6DB]">
+          <div className="space-y-4 text-sm text-[#D8D7DC]">
             <p>
               This backup passed integrity, schema, and reference checks. Restoring will{' '}
-              <strong className="text-[#F2F1EE]">replace all current local data</strong> in one
+              <strong className="text-[#F5F4F1]">replace all current local data</strong> in one
               atomic step. Trakr will first download a safety backup of your current data.
             </p>
-            <div className="space-y-1.5 rounded-[18px] bg-[#121214] p-4 tabular-nums">
+            <div className="space-y-1.5 rounded-[18px] border border-white/[0.06] bg-[#111114] p-4 tabular-nums">
               <p>Exported: {formatDateTime(pendingRestore.exported_at)}</p>
               <p>Projects: {pendingRestore.tables.projects.length}</p>
               <p>Milestones: {pendingRestore.tables.milestones.length}</p>
@@ -438,7 +436,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
               <button
                 type="button"
                 onClick={() => setPendingRestore(null)}
-                className="min-h-[48px] flex-1 rounded-full bg-[#2A2A30] font-semibold text-[#F2F1EE]"
+                className="min-h-[48px] flex-1 rounded-full border border-white/[0.08] bg-[#24242B] font-semibold text-[#F5F4F1]"
               >
                 Cancel
               </button>
@@ -464,7 +462,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                     setRestoring(false);
                   }
                 }}
-                className="min-h-[48px] flex-1 rounded-full bg-[#FA4A21] font-bold text-[#111111] disabled:opacity-50"
+                className="min-h-[48px] flex-1 rounded-full bg-[#FF4B1F] font-bold text-[#111114] disabled:opacity-50"
               >
                 {restoring ? 'Restoring…' : 'Replace & restore'}
               </button>
@@ -474,7 +472,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       </Modal>
 
       <Modal open={showIOSGuide} title="Install on iPhone / iPad" onClose={() => setShowIOSGuide(false)}>
-        <div className="space-y-3 text-sm text-[#D6D6DB]">
+        <div className="space-y-3 text-sm text-[#D8D7DC]">
           <p>1. Tap the <strong>Share</strong> button in Safari.</p>
           <p>2. Scroll down and tap <strong>Add to Home Screen</strong>.</p>
           <p>3. Tap <strong>Add</strong> to launch Trakr offline in standalone mode.</p>
@@ -482,7 +480,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       </Modal>
 
       <Modal open={showPrivacy} title="Privacy" onClose={() => setShowPrivacy(false)}>
-        <div className="space-y-3 text-sm leading-relaxed text-[#D6D6DB]">
+        <div className="space-y-3 text-sm leading-relaxed text-[#D8D7DC]">
           <p>
             Trakr stores everything locally in your browser’s IndexedDB storage first. Cloud sync is
             optional and requires signing in with a verified Google account.
@@ -521,10 +519,10 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       />
 
       <Modal open={showVersion} title="About Trakr" onClose={() => setShowVersion(false)}>
-        <div className="space-y-3 text-sm leading-relaxed text-[#D6D6DB]">
-          <p className="font-display text-lg text-[#F2F1EE]">Make room for ambition. Protect attention.</p>
+        <div className="space-y-3 text-sm leading-relaxed text-[#D8D7DC]">
+          <p className="font-display text-lg text-[#F5F4F1]">Make room for ambition. Protect attention.</p>
           <p>Trakr Progressive Web App — Version 1.0 (Schema v{CURRENT_SCHEMA_VERSION}).</p>
-          <p className="text-[#9A9AA2]">
+          <p className="text-[#A5A3AA]">
             A quieter way to manage multiple projects with one Main focus and up to two Secondary
             projects. Reminder times are saved locally for the future Android app; overdue reminders
             stay visible inside Inbox.

@@ -39,6 +39,12 @@ export const WeeklyClock: React.FC<WeeklyClockProps> = ({ completed, target }) =
       role="img"
       aria-label={`${completed} of ${safeTarget} tasks completed this week`}
     >
+      <defs>
+        <filter id="weekly-clock-cyan-glow" x="-30%" y="-30%" width="160%" height="160%">
+          <feDropShadow dx="0" dy="0" stdDeviation="2.6" floodColor="#42C5EB" floodOpacity="0.48" />
+        </filter>
+      </defs>
+
       {showContinuous ? (
         <>
           <circle
@@ -46,7 +52,7 @@ export const WeeklyClock: React.FC<WeeklyClockProps> = ({ completed, target }) =
             cy={cy}
             r={r}
             fill="none"
-            stroke="#3C444D"
+            stroke="#34343C"
             strokeWidth={strokeWidth}
           />
           {ratio > 0 &&
@@ -56,17 +62,19 @@ export const WeeklyClock: React.FC<WeeklyClockProps> = ({ completed, target }) =
                 cy={cy}
                 r={r}
                 fill="none"
-                stroke="#53C9F0"
+                stroke="#42C5EB"
                 strokeWidth={strokeWidth}
+                filter="url(#weekly-clock-cyan-glow)"
                 style={{ transition: 'stroke 320ms ease' }}
               />
             ) : (
               <path
                 d={arcPath(cx, cy, r, 0, Math.min(359.9, ratio * 360))}
                 fill="none"
-                stroke="#53C9F0"
+                stroke="#42C5EB"
                 strokeWidth={strokeWidth}
                 strokeLinecap="butt"
+                filter="url(#weekly-clock-cyan-glow)"
                 style={{ transition: 'stroke 320ms ease' }}
               />
             ))}
@@ -85,8 +93,9 @@ export const WeeklyClock: React.FC<WeeklyClockProps> = ({ completed, target }) =
                 cy={cy}
                 r={r}
                 fill="none"
-                stroke={isFilled ? '#53C9F0' : '#3C444D'}
+                stroke={isFilled ? '#42C5EB' : '#34343C'}
                 strokeWidth={strokeWidth}
+                filter={isFilled ? 'url(#weekly-clock-cyan-glow)' : undefined}
                 style={{ transition: 'stroke 320ms ease' }}
               />
             );
@@ -96,16 +105,17 @@ export const WeeklyClock: React.FC<WeeklyClockProps> = ({ completed, target }) =
               key={i}
               d={arcPath(cx, cy, r, startAngle, endAngle)}
               fill="none"
-              stroke={isFilled ? '#53C9F0' : '#3C444D'}
+              stroke={isFilled ? '#42C5EB' : '#34343C'}
               strokeWidth={strokeWidth}
               strokeLinecap="butt"
+              filter={isFilled ? 'url(#weekly-clock-cyan-glow)' : undefined}
               style={{ transition: 'stroke 320ms ease' }}
             />
           );
         })
       )}
 
-      {/* Clock hand matching Home mockup */}
+      {/* Clock hand matching Neon Home reference */}
       <g
         style={{
           transform: `rotate(${handAngle}deg)`,
@@ -118,12 +128,12 @@ export const WeeklyClock: React.FC<WeeklyClockProps> = ({ completed, target }) =
           y1={cy}
           x2={cx}
           y2={cy - 31}
-          stroke="#F2F1EE"
+          stroke="#F5F4F1"
           strokeWidth={4.5}
           strokeLinecap="round"
         />
       </g>
-      <circle cx={cx} cy={cy} r={5.5} fill="#F2F1EE" />
+      <circle cx={cx} cy={cy} r={5.5} fill="#F5F4F1" />
     </svg>
   );
 };

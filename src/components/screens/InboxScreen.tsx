@@ -66,7 +66,6 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
   const [missingEntityNotice, setMissingEntityNotice] = useState<string | null>(null);
   const cardRefs = useRef<Map<string, HTMLElement>>(new Map());
 
-  // Dialog state
   const [taskModalItem, setTaskModalItem] = useState<InboxItem | null>(null);
   const [targetProjectId, setTargetProjectId] = useState('');
   const [targetMilestoneId, setTargetMilestoneId] = useState('');
@@ -174,14 +173,34 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
     }
   };
 
+  const getTypeAccent = (type: InboxItemType, isOverdue: boolean) => {
+    if (isOverdue) return { text: 'text-[#D5A76C]', dot: 'bg-[#D5A76C]', glow: 'neon-glow-orange' };
+    switch (type) {
+      case InboxItemType.Task:
+        return { text: 'text-[#42C5EB]', dot: 'bg-[#42C5EB]', glow: 'neon-surface hover:border-[#42C5EB]/25' };
+      case InboxItemType.Proposal:
+        return { text: 'text-[#C3ADFF]', dot: 'bg-[#8957F5]', glow: 'neon-surface hover:border-[#8957F5]/30' };
+      case InboxItemType.Reminder:
+        return { text: 'text-[#C1F000]', dot: 'bg-[#C1F000]', glow: 'neon-surface hover:border-[#C1F000]/25' };
+      case InboxItemType.Idea:
+      default:
+        return { text: 'text-[#FF6B42]', dot: 'bg-[#FF4B1F]', glow: 'neon-surface hover:border-[#FF4B1F]/25' };
+    }
+  };
+
   return (
     <div className="mx-auto w-full max-w-2xl px-5 pb-28 pt-6 sm:px-8 lg:max-w-4xl lg:px-10 lg:pb-14 lg:pt-10">
       <header className="mb-5 flex items-center justify-between gap-4">
-        <h1 className="font-display text-3xl tracking-tight text-[#F2F1EE]">Inbox</h1>
+        <div className="flex items-baseline gap-3">
+          <h1 className="font-display text-3xl tracking-tight text-[#F5F4F1]">Inbox</h1>
+          {unprocessedCount > 0 && (
+            <span className="font-display text-xl text-[#C1F000] tabular-nums">{unprocessedCount}</span>
+          )}
+        </div>
         <button
           type="button"
           onClick={onBack}
-          className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E]"
+          className="min-h-[44px] rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] hover:bg-[#34343C]"
         >
           Back
         </button>
@@ -208,10 +227,10 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
             role="tab"
             aria-selected={filter === tab.id}
             onClick={() => setFilter(tab.id)}
-            className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-full px-5 text-sm font-semibold transition-colors ${
+            className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-full border px-5 text-sm font-semibold transition-colors ${
               filter === tab.id
-                ? 'bg-[#F2F1EE] text-[#111111]'
-                : 'bg-[#2A2A30] text-[#F2F1EE] hover:bg-[#36363E]'
+                ? 'border-white/20 bg-[#F5F4F1] text-[#111114]'
+                : 'border-white/[0.06] bg-[#24242B] text-[#F5F4F1] hover:bg-[#34343C]'
             }`}
           >
             {tab.label}
@@ -219,18 +238,18 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
         ))}
       </div>
 
-      <div className="mb-5 flex items-center justify-between text-xs text-[#9A9AA2]">
+      <div className="mb-5 flex items-center justify-between text-xs text-[#A5A3AA]">
         <button
           type="button"
           onClick={() => setShowProcessed((v) => !v)}
-          className="min-h-[44px] px-1 font-semibold text-[#53C9F0] hover:underline"
+          className="min-h-[44px] px-1 font-semibold text-[#42C5EB] hover:underline"
         >
           {showProcessed ? 'Show unprocessed' : 'Show converted & archived'}
         </button>
         <button
           type="button"
           onClick={onOpenCapture}
-          className="min-h-[44px] px-1 font-semibold text-[#F2F1EE] hover:underline"
+          className="min-h-[44px] px-1 font-semibold text-[#FF6B42] hover:underline"
         >
           + Quick capture
         </button>
@@ -239,7 +258,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
       {missingReminderNotice && (
         <div
           role="status"
-          className="mb-4 flex items-center justify-between gap-3 rounded-[20px] bg-[#1D1D21] px-4 py-3 text-sm text-[#D5A76C]"
+          className="neon-surface mb-4 flex items-center justify-between gap-3 rounded-[20px] px-4 py-3 text-sm text-[#D5A76C]"
         >
           <span>That reminder is no longer in your Inbox.</span>
           {onClearHighlight && (
@@ -249,7 +268,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
                 setMissingReminderNotice(false);
                 onClearHighlight();
               }}
-              className="min-h-[44px] shrink-0 rounded-full bg-[#2A2A30] px-4 text-xs font-semibold text-[#F2F1EE]"
+              className="min-h-[44px] shrink-0 rounded-full bg-[#24242B] px-4 text-xs font-semibold text-[#F5F4F1]"
             >
               Dismiss
             </button>
@@ -260,13 +279,13 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
       {missingEntityNotice && (
         <div
           role="status"
-          className="mb-4 flex items-center justify-between gap-3 rounded-[20px] bg-[#1D1D21] px-4 py-3 text-sm text-[#D5A76C]"
+          className="neon-surface mb-4 flex items-center justify-between gap-3 rounded-[20px] px-4 py-3 text-sm text-[#D5A76C]"
         >
           <span>{missingEntityNotice}</span>
           <button
             type="button"
             onClick={() => setMissingEntityNotice(null)}
-            className="min-h-[44px] shrink-0 rounded-full bg-[#2A2A30] px-4 text-xs font-semibold text-[#F2F1EE]"
+            className="min-h-[44px] shrink-0 rounded-full bg-[#24242B] px-4 text-xs font-semibold text-[#F5F4F1]"
           >
             Dismiss
           </button>
@@ -274,20 +293,23 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
       )}
 
       {filtered.length === 0 ? (
-        <div key={`empty-${filter}-${String(showProcessed)}`} className="motion-fade-up rounded-[28px] bg-[#1D1D21] p-8 text-center">
-          <p className="font-display text-lg text-[#F2F1EE]">
+        <div
+          key={`empty-${filter}-${String(showProcessed)}`}
+          className="motion-fade-up neon-glow-cyan rounded-[28px] p-6 text-center sm:p-8"
+        >
+          <p className="font-display text-lg text-[#F5F4F1]">
             {showProcessed ? 'Nothing converted yet' : 'Your Inbox is clear'}
           </p>
-          <p className="mx-auto mt-2 max-w-sm text-sm text-[#9A9AA2]">
+          <p className="mx-auto mt-1.5 max-w-xs text-sm text-[#A5A3AA]">
             {showProcessed
-              ? 'Converted items stay preserved here so you never lose your original capture.'
-              : 'Capture an idea, task, project proposal, or reminder in seconds without breaking focus.'}
+              ? 'Converted captures show up here.'
+              : 'Quick ideas, tasks, and reminders land here.'}
           </p>
           {!showProcessed && (
             <button
               type="button"
               onClick={onOpenCapture}
-              className="mt-5 min-h-[48px] rounded-full bg-[#FA4A21] px-6 text-sm font-bold text-[#111111]"
+              className="mt-5 min-h-[48px] rounded-full bg-[#FF4B1F] px-6 text-sm font-bold text-[#111114] shadow-[0_10px_24px_rgba(255,75,31,0.28)] hover:bg-[#FF633B]"
             >
               Capture something
             </button>
@@ -302,14 +324,15 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
               item.remind_at < nowMs &&
               item.processing_status === InboxProcessingStatus.Unprocessed;
             const isConverted = item.processing_status === InboxProcessingStatus.Converted;
+            const typeAccent = getTypeAccent(item.type, isOverdue);
 
             const typeHeading = isOverdue
-              ? 'Reminder, overdue'
+              ? 'Reminder · Overdue'
               : `${formatInboxType(item.type)}${
                   isConverted
-                    ? ` · converted to ${item.converted_entity_type}`
+                    ? ` · ${item.converted_entity_type}`
                     : item.processing_status === InboxProcessingStatus.Archived
-                      ? ' · archived'
+                      ? ' · Archived'
                       : ''
                 }`;
 
@@ -321,20 +344,21 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
                   if (el) cardRefs.current.set(item.id, el);
                   else cardRefs.current.delete(item.id);
                 }}
-                className={`rounded-[28px] bg-[#1D1D21] p-5 sm:p-6 ${
-                  isHighlighted ? 'ring-2 ring-[#53C9F0]' : ''
+                className={`${typeAccent.glow} rounded-[28px] p-5 transition-colors sm:p-6 ${
+                  isHighlighted ? '!border-[#42C5EB] ring-2 ring-[#42C5EB]/40' : ''
                 }`}
               >
-                <p className={`text-sm font-medium ${isOverdue ? 'text-[#D5A76C]' : 'text-[#9A9AA2]'}`}>
-                  {typeHeading}
+                <p className={`flex items-center gap-1.5 text-xs font-semibold ${typeAccent.text}`}>
+                  <span className={`h-2 w-2 rounded-full ${typeAccent.dot}`} aria-hidden="true" />
+                  <span>{typeHeading}</span>
                 </p>
-                <h2 className="mt-1 font-display text-xl leading-snug text-[#F2F1EE]">
+                <h2 className="mt-1.5 font-display text-xl leading-snug text-[#F5F4F1]">
                   {item.content}
                 </h2>
-                <p className="mt-1 text-sm text-[#9A9AA2]">
+                <p className="mt-1.5 text-xs font-medium text-[#A5A3AA] tabular-nums">
                   {item.remind_at
-                    ? `${isOverdue ? 'Due' : 'Reminder time'} ${formatDateTime(item.remind_at)} · saved for future Android app`
-                    : `Captured ${formatRelativeDate(item.created_at)}`}
+                    ? `${isOverdue ? 'Due' : 'Reminds'} ${formatDateTime(item.remind_at)}`
+                    : formatRelativeDate(item.created_at)}
                 </p>
 
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -342,7 +366,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
                     <button
                       type="button"
                       onClick={() => openConvertedResult(item)}
-                      className="min-h-[46px] rounded-full bg-[#F2F1EE] px-6 text-sm font-bold text-[#111111]"
+                      className="min-h-[46px] rounded-full bg-[#C1F000] px-6 text-sm font-bold text-[#111114]"
                     >
                       Open {item.converted_entity_type}
                     </button>
@@ -352,7 +376,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
                         <button
                           type="button"
                           onClick={() => openScheduleModal(item)}
-                          className="min-h-[46px] rounded-full bg-[#F2F1EE] px-6 text-sm font-bold text-[#111111]"
+                          className="min-h-[46px] rounded-full bg-[#F5F4F1] px-6 text-sm font-bold text-[#111114]"
                         >
                           Schedule
                         </button>
@@ -361,7 +385,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
                         <button
                           type="button"
                           onClick={() => openConvertToTask(item)}
-                          className="min-h-[46px] rounded-full bg-[#F2F1EE] px-6 text-sm font-bold text-[#111111]"
+                          className="min-h-[46px] rounded-full bg-[#F5F4F1] px-6 text-sm font-bold text-[#111114]"
                         >
                           Convert to task
                         </button>
@@ -370,20 +394,20 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
                         <button
                           type="button"
                           onClick={() => openConvertToProject(item)}
-                          className="min-h-[46px] rounded-full bg-[#F2F1EE] px-6 text-sm font-bold text-[#111111]"
+                          className="min-h-[46px] rounded-full bg-[#F5F4F1] px-6 text-sm font-bold text-[#111114]"
                         >
                           Create project
                         </button>
                       )}
                     </>
                   ) : (
-                    <span className="text-xs font-medium text-[#9A9AA2]">Archived</span>
+                    <span className="text-xs font-medium text-[#A5A3AA]">Archived</span>
                   )}
 
                   <button
                     type="button"
                     onClick={() => setMoreItem(item)}
-                    className="min-h-[46px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E]"
+                    className="min-h-[46px] rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] hover:bg-[#34343C]"
                   >
                     More
                   </button>
@@ -402,15 +426,15 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
       >
         <div className="space-y-4 text-sm">
           {eligibleProjects.length === 0 ? (
-            <p className="text-[#9A9AA2]">
+            <p className="text-[#A5A3AA]">
               Create or reopen an Active, Planned, or Paused project first before converting this capture into a task.
             </p>
           ) : (
             <>
-              <p className="rounded-[18px] bg-[#121214] p-3.5 text-[#F2F1EE]">
+              <p className="rounded-[18px] border border-white/[0.06] bg-[#111114] p-3.5 text-[#F5F4F1]">
                 {taskModalItem?.content}
               </p>
-              {modalError && <p className="text-[#E08E89]">{modalError}</p>}
+              {modalError && <p className="text-[#E07670]">{modalError}</p>}
               <div>
                 <label htmlFor="conv-proj" className="mb-1.5 block font-semibold">
                   Project
@@ -422,7 +446,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
                     setTargetProjectId(e.target.value);
                     setTargetMilestoneId('');
                   }}
-                  className="min-h-[48px] w-full rounded-[18px] border border-[#6A6A74] bg-[#18181B] px-4 text-[#F2F1EE]"
+                  className="min-h-[48px] w-full rounded-[18px] border border-[#5E5E68] bg-[#111114] px-4 text-[#F5F4F1] focus:border-[#42C5EB] focus:outline-none"
                 >
                   {eligibleProjects.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -439,7 +463,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
                   id="conv-ms"
                   value={targetMilestoneId}
                   onChange={(e) => setTargetMilestoneId(e.target.value)}
-                  className="min-h-[48px] w-full rounded-[18px] border border-[#6A6A74] bg-[#18181B] px-4 text-[#F2F1EE]"
+                  className="min-h-[48px] w-full rounded-[18px] border border-[#5E5E68] bg-[#111114] px-4 text-[#F5F4F1] focus:border-[#42C5EB] focus:outline-none"
                 >
                   <option value="">No milestone</option>
                   {milestones
@@ -460,7 +484,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
                   type="date"
                   value={targetSchedule}
                   onChange={(e) => setTargetSchedule(e.target.value)}
-                  className="min-h-[48px] w-full rounded-[18px] border border-[#6A6A74] bg-[#18181B] px-4 text-[#F2F1EE]"
+                  className="min-h-[48px] w-full rounded-[18px] border border-[#5E5E68] bg-[#111114] px-4 text-[#F5F4F1] focus:border-[#42C5EB] focus:outline-none"
                 />
               </div>
               <button
@@ -482,7 +506,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
                     setModalError(err instanceof Error ? err.message : 'Conversion failed.');
                   }
                 }}
-                className="min-h-[50px] w-full rounded-full bg-[#FA4A21] font-bold text-[#111111]"
+                className="min-h-[50px] w-full rounded-full bg-[#FF4B1F] font-bold text-[#111114] hover:bg-[#FF633B]"
               >
                 Create task (keep original in Inbox)
               </button>
@@ -498,11 +522,11 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
         onClose={() => setProjectModalItem(null)}
       >
         <div className="space-y-4 text-sm">
-          <p className="text-[#9A9AA2]">
-            This creates a <strong className="text-[#F2F1EE]">Planned</strong> project with no
+          <p className="text-[#A5A3AA]">
+            This creates a <strong className="text-[#F5F4F1]">Planned</strong> project with no
             attention role. Activate it explicitly when you are ready to focus on it.
           </p>
-          {modalError && <p className="text-[#E08E89]">{modalError}</p>}
+          {modalError && <p className="text-[#E07670]">{modalError}</p>}
           <div>
             <label htmlFor="prop-name" className="mb-1.5 block font-semibold">
               Project name
@@ -512,7 +536,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
               type="text"
               value={proposalName}
               onChange={(e) => setProposalName(e.target.value)}
-              className="min-h-[48px] w-full rounded-[18px] border border-[#6A6A74] bg-[#18181B] px-4 text-[#F2F1EE]"
+              className="min-h-[48px] w-full rounded-[18px] border border-[#5E5E68] bg-[#111114] px-4 text-[#F5F4F1] focus:border-[#42C5EB] focus:outline-none"
             />
           </div>
           <div>
@@ -525,7 +549,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
               value={proposalOutcome}
               onChange={(e) => setProposalOutcome(e.target.value)}
               placeholder="What does success look like?"
-              className="min-h-[48px] w-full rounded-[18px] border border-[#6A6A74] bg-[#18181B] px-4 text-[#F2F1EE]"
+              className="min-h-[48px] w-full rounded-[18px] border border-[#5E5E68] bg-[#111114] px-4 text-[#F5F4F1] focus:border-[#42C5EB] focus:outline-none"
             />
           </div>
           <button
@@ -550,7 +574,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
                 setModalError(err instanceof Error ? err.message : 'Unable to create project.');
               }
             }}
-            className="min-h-[50px] w-full rounded-full bg-[#FA4A21] font-bold text-[#111111]"
+            className="min-h-[50px] w-full rounded-full bg-[#FF4B1F] font-bold text-[#111114] hover:bg-[#FF633B]"
           >
             Create as Planned project
           </button>
@@ -564,19 +588,19 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
         onClose={() => setScheduleModalItem(null)}
       >
         <div className="space-y-4 text-sm">
-          <p className="rounded-[18px] bg-[#121214] p-3.5 text-[#F2F1EE]">
+          <p className="rounded-[18px] border border-white/[0.06] bg-[#111114] p-3.5 text-[#F5F4F1]">
             {scheduleModalItem?.content}
           </p>
-          <p className="text-xs text-[#9A9AA2]">
+          <p className="text-xs text-[#A5A3AA]">
             Saved locally for the future Android app. Overdue reminders are highlighted in Inbox.
           </p>
-          {scheduleError && <p className="text-[#E08E89]">{scheduleError}</p>}
+          {scheduleError && <p className="text-[#E07670]">{scheduleError}</p>}
           <input
             type="datetime-local"
             aria-label="Reminder date and time"
             value={reminderDraft}
             onChange={(e) => setReminderDraft(e.target.value)}
-            className="min-h-[50px] w-full rounded-[18px] border border-[#6A6A74] bg-[#18181B] px-4 text-[#F2F1EE]"
+            className="min-h-[50px] w-full rounded-[18px] border border-[#5E5E68] bg-[#111114] px-4 text-[#F5F4F1] focus:border-[#42C5EB] focus:outline-none"
           />
           <button
             type="button"
@@ -594,7 +618,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
                 setScheduleError('Could not save locally. Please retry.');
               }
             }}
-            className="min-h-[50px] w-full rounded-full bg-[#FA4A21] font-bold text-[#111111]"
+            className="min-h-[50px] w-full rounded-full bg-[#FF4B1F] font-bold text-[#111114] hover:bg-[#FF633B]"
           >
             Save reminder time
           </button>
@@ -614,7 +638,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
                     setMoreItem(null);
                     openConvertToTask(it);
                   }}
-                  className="min-h-[48px] w-full rounded-full bg-[#2A2A30] px-5 font-semibold text-[#F2F1EE]"
+                  className="min-h-[48px] w-full rounded-full border border-white/[0.08] bg-[#24242B] px-5 font-semibold text-[#F5F4F1] hover:bg-[#34343C]"
                 >
                   Convert to task
                 </button>
@@ -625,7 +649,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
                     setMoreItem(null);
                     openConvertToProject(it);
                   }}
-                  className="min-h-[48px] w-full rounded-full bg-[#2A2A30] px-5 font-semibold text-[#F2F1EE]"
+                  className="min-h-[48px] w-full rounded-full border border-white/[0.08] bg-[#24242B] px-5 font-semibold text-[#F5F4F1] hover:bg-[#34343C]"
                 >
                   Create Planned project
                 </button>
@@ -636,7 +660,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
                     setMoreItem(null);
                     openScheduleModal(it);
                   }}
-                  className="min-h-[48px] w-full rounded-full bg-[#2A2A30] px-5 font-semibold text-[#F2F1EE]"
+                  className="min-h-[48px] w-full rounded-full border border-white/[0.08] bg-[#24242B] px-5 font-semibold text-[#F5F4F1] hover:bg-[#34343C]"
                 >
                   Set reminder time
                 </button>
@@ -647,7 +671,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
                     const ok = await onArchiveItem(id);
                     if (ok) setMoreItem(null);
                   }}
-                  className="min-h-[48px] w-full rounded-full bg-[#2A2A30] px-5 font-semibold text-[#D5A76C]"
+                  className="min-h-[48px] w-full rounded-full border border-[#D5A76C]/25 bg-[#24242B] px-5 font-semibold text-[#D5A76C] hover:bg-[#34343C]"
                 >
                   Archive item
                 </button>
@@ -660,7 +684,7 @@ export const InboxScreen: React.FC<InboxScreenProps> = ({
                 setMoreItem(null);
                 setPendingDeleteItem(it);
               }}
-              className="min-h-[48px] w-full rounded-full bg-[#2A2A30] px-5 font-semibold text-[#E08E89]"
+              className="min-h-[48px] w-full rounded-full border border-[#E07670]/25 bg-[#24242B] px-5 font-semibold text-[#E07670] hover:bg-[#34343C]"
             >
               Delete item
             </button>

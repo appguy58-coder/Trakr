@@ -125,7 +125,7 @@ export const Modal: React.FC<ModalProps> = ({
 
   return createPortal(
     <div
-      className={`fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-xs sm:items-center sm:p-4 ${
+      className={`fixed inset-0 z-50 flex items-end justify-center bg-[#111114]/75 p-0 backdrop-blur-sm sm:items-center sm:p-4 ${
         closing ? 'modal-backdrop-out pointer-events-none' : 'modal-backdrop-in'
       }`}
       onClick={(e) => {
@@ -138,19 +138,19 @@ export const Modal: React.FC<ModalProps> = ({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto rounded-t-[28px] bg-[#1D1D21] p-6 text-[#F2F1EE] shadow-2xl outline-none sm:rounded-[28px] ${
+        className={`neon-modal-surface w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto rounded-t-[28px] p-5 text-[#F5F4F1] outline-none sm:rounded-[28px] sm:p-6 ${
           closing ? 'modal-panel-out' : 'modal-panel-in'
         }`}
       >
         <div className="mb-5 flex items-center justify-between gap-4">
-          <h2 id={titleId} className="font-display text-xl tracking-tight text-[#F2F1EE]">
+          <h2 id={titleId} className="font-display text-xl tracking-tight text-[#F5F4F1]">
             {title}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label={`Close ${title}`}
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#2A2A30] text-[#F2F1EE] transition-colors hover:bg-[#3A3A42]"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-[#24242B] text-[#F5F4F1] transition-colors hover:bg-[#34343C]"
           >
             <X className="h-5 w-5" />
           </button>

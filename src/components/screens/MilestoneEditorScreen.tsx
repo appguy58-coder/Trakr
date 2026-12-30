@@ -29,6 +29,9 @@ interface MilestoneEditorScreenProps {
   onDelete?: () => Promise<boolean>;
 }
 
+const INPUT_CLASS =
+  'min-h-[52px] w-full rounded-[20px] border border-[#5E5E68] bg-[#111114] px-4 text-base text-[#F5F4F1] placeholder:text-[#A5A3AA] focus:border-[#42C5EB] focus:outline-none';
+
 export const MilestoneEditorScreen: React.FC<MilestoneEditorScreenProps> = ({
   mode,
   milestone,
@@ -114,37 +117,37 @@ export const MilestoneEditorScreen: React.FC<MilestoneEditorScreenProps> = ({
   return (
     <div className="mx-auto w-full max-w-2xl px-5 pb-20 pt-6 sm:px-8 lg:max-w-3xl lg:px-10 lg:pb-14 lg:pt-10">
       <header className="mb-6 flex items-center justify-between gap-4">
-        <h1 className="font-display text-3xl tracking-tight text-[#F2F1EE]">
+        <h1 className="font-display text-3xl tracking-tight text-[#F5F4F1]">
           {mode === 'create' ? 'New milestone' : 'Edit milestone'}
         </h1>
         <button
           type="button"
           onClick={handleCancelClick}
-          className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] hover:bg-[#36363E]"
+          className="min-h-[44px] rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] hover:bg-[#34343C]"
         >
           Cancel
         </button>
       </header>
 
       {mode === 'edit' && milestone && mp && (
-        <section className="mb-6 rounded-[28px] bg-[#1D1D21] p-5 sm:p-6">
+        <section className={`${isCompleted ? 'neon-glow-lime-strong' : 'neon-glow-lime'} mb-6 rounded-[28px] p-5 sm:p-6`}>
           <div className="flex items-center justify-between gap-4">
-            <span className="font-display text-lg text-[#F2F1EE]">
+            <span className={`font-display text-lg ${isCompleted ? 'text-[#C1F000]' : 'text-[#F5F4F1]'}`}>
               {formatMilestoneStatus(milestone.status)}
             </span>
-            <span className="font-display text-2xl text-[#F2F1EE] tabular-nums">
+            <span className="font-display text-2xl text-[#F5F4F1] tabular-nums">
               {mp.label}
             </span>
           </div>
-          <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-[#2A2A30]">
+          <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-[#34343C]">
             {mp.displayPercent !== null && mp.displayPercent > 0 && (
               <div
-                className={`progress-fill h-full rounded-full ${isCompleted ? 'bg-[#C6F21A]' : 'bg-[#53C9F0]'}`}
+                className={`progress-fill h-full rounded-full ${isCompleted ? 'bg-[#C1F000]' : 'bg-[#42C5EB]'}`}
                 style={{ width: `${Math.max(3, Math.min(100, mp.displayPercent))}%` }}
               />
             )}
           </div>
-          <p className="mt-3 text-sm text-[#9A9AA2]">
+          <p className="mt-3 text-sm text-[#A5A3AA]">
             {isCompleted
               ? 'This milestone is marked Completed. Adding or reopening an open task returns it to In progress.'
               : mp.openCount > 0
@@ -166,7 +169,7 @@ export const MilestoneEditorScreen: React.FC<MilestoneEditorScreenProps> = ({
                     setError(err instanceof Error ? err.message : 'Cannot complete milestone.');
                   }
                 }}
-                className="min-h-[44px] rounded-full bg-[#C6F21A] px-5 text-sm font-bold text-[#111111] transition-colors disabled:cursor-not-allowed disabled:bg-[#2A2A30] disabled:text-[#9A9AA2]"
+                className="min-h-[44px] rounded-full bg-[#C1F000] px-5 text-sm font-bold text-[#111114] transition-all hover:brightness-105 disabled:cursor-not-allowed disabled:bg-[#24242B] disabled:text-[#A5A3AA]"
               >
                 Mark completed
               </button>
@@ -175,7 +178,7 @@ export const MilestoneEditorScreen: React.FC<MilestoneEditorScreenProps> = ({
               <button
                 type="button"
                 onClick={onReopen}
-                className="min-h-[44px] rounded-full bg-[#F2F1EE] px-5 text-sm font-bold text-[#111111]"
+                className="min-h-[44px] rounded-full bg-[#F5F4F1] px-5 text-sm font-bold text-[#111114]"
               >
                 Reopen milestone
               </button>
@@ -188,84 +191,86 @@ export const MilestoneEditorScreen: React.FC<MilestoneEditorScreenProps> = ({
         {error && (
           <div
             role="alert"
-            className="rounded-[20px] border border-[#CE7772]/60 bg-[#CE7772]/15 px-4 py-3 text-sm font-medium text-[#F2F1EE]"
+            className="rounded-[20px] border border-[#E07670]/50 bg-[#E07670]/14 px-4 py-3 text-sm font-medium text-[#F5F4F1]"
           >
             {error}
           </div>
         )}
 
-        <div>
-          <label htmlFor="ms-name" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
-            Name
-          </label>
-          <input
-            id="ms-name"
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Content"
-            className="min-h-[52px] w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] px-4 text-base text-[#F2F1EE] placeholder:text-[#9A9AA2]"
-          />
-        </div>
-
-        <div>
-          <label htmlFor="ms-desc" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
-            Description (optional)
-          </label>
-          <input
-            id="ms-desc"
-            type="text"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Add detail"
-            className="min-h-[52px] w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] px-4 text-base text-[#F2F1EE] placeholder:text-[#9A9AA2]"
-          />
-        </div>
-
-        <div>
-          <label htmlFor="ms-criteria" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
-            Completion criteria (optional)
-          </label>
-          <input
-            id="ms-criteria"
-            type="text"
-            value={criteria}
-            onChange={(e) => setCriteria(e.target.value)}
-            placeholder="All pages written"
-            className="min-h-[52px] w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] px-4 text-base text-[#F2F1EE] placeholder:text-[#9A9AA2]"
-          />
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <section className="neon-surface space-y-5 rounded-[28px] p-5 sm:p-6">
           <div>
-            <label htmlFor="ms-start-date" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
-              Start date (optional)
+            <label htmlFor="ms-name" className="mb-2 block text-sm font-semibold text-[#F5F4F1]">
+              Name
             </label>
             <input
-              id="ms-start-date"
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="min-h-[52px] w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] px-4 text-sm text-[#F2F1EE]"
+              id="ms-name"
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Content"
+              className={INPUT_CLASS}
             />
           </div>
+
           <div>
-            <label htmlFor="ms-date" className="mb-2 block text-sm font-semibold text-[#F2F1EE]">
-              Target date (optional)
+            <label htmlFor="ms-desc" className="mb-2 block text-sm font-semibold text-[#F5F4F1]">
+              Description <span className="font-normal text-[#A5A3AA]">(optional)</span>
             </label>
             <input
-              id="ms-date"
-              type="date"
-              value={targetDate}
-              onChange={(e) => setTargetDate(e.target.value)}
-              className="min-h-[52px] w-full rounded-[20px] border border-[#6A6A74] bg-[#18181B] px-4 text-sm text-[#F2F1EE]"
+              id="ms-desc"
+              type="text"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Add detail"
+              className={INPUT_CLASS}
             />
           </div>
-        </div>
+
+          <div>
+            <label htmlFor="ms-criteria" className="mb-2 block text-sm font-semibold text-[#F5F4F1]">
+              Completion criteria <span className="font-normal text-[#A5A3AA]">(optional)</span>
+            </label>
+            <input
+              id="ms-criteria"
+              type="text"
+              value={criteria}
+              onChange={(e) => setCriteria(e.target.value)}
+              placeholder="All pages written"
+              className={INPUT_CLASS}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="ms-start-date" className="mb-2 block text-sm font-semibold text-[#F5F4F1]">
+                Start date <span className="font-normal text-[#A5A3AA]">(optional)</span>
+              </label>
+              <input
+                id="ms-start-date"
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="min-h-[52px] w-full rounded-[20px] border border-[#5E5E68] bg-[#111114] px-4 text-sm text-[#F5F4F1] focus:border-[#42C5EB] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label htmlFor="ms-date" className="mb-2 block text-sm font-semibold text-[#F5F4F1]">
+                Target date <span className="font-normal text-[#A5A3AA]">(optional)</span>
+              </label>
+              <input
+                id="ms-date"
+                type="date"
+                value={targetDate}
+                onChange={(e) => setTargetDate(e.target.value)}
+                className="min-h-[52px] w-full rounded-[20px] border border-[#5E5E68] bg-[#111114] px-4 text-sm text-[#F5F4F1] focus:border-[#42C5EB] focus:outline-none"
+              />
+            </div>
+          </div>
+        </section>
 
         {mode === 'edit' && onReorder && totalCount > 1 && (
-          <div className="flex items-center justify-between gap-4 py-2">
-            <span className="font-display text-base text-[#F2F1EE] tabular-nums">
+          <div className="neon-surface flex items-center justify-between gap-4 rounded-[24px] p-4 sm:px-5">
+            <span className="font-display text-base text-[#F5F4F1] tabular-nums">
               Order: {orderIndex + 1} of {totalCount}
             </span>
             <div className="flex gap-2">
@@ -273,7 +278,7 @@ export const MilestoneEditorScreen: React.FC<MilestoneEditorScreenProps> = ({
                 type="button"
                 disabled={orderIndex <= 0}
                 onClick={() => onReorder('up')}
-                className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] disabled:opacity-35"
+                className="min-h-[44px] rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] hover:bg-[#34343C] disabled:opacity-35"
               >
                 Up
               </button>
@@ -281,7 +286,7 @@ export const MilestoneEditorScreen: React.FC<MilestoneEditorScreenProps> = ({
                 type="button"
                 disabled={orderIndex >= totalCount - 1}
                 onClick={() => onReorder('down')}
-                className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] disabled:opacity-35"
+                className="min-h-[44px] rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] hover:bg-[#34343C] disabled:opacity-35"
               >
                 Down
               </button>
@@ -292,7 +297,7 @@ export const MilestoneEditorScreen: React.FC<MilestoneEditorScreenProps> = ({
         <button
           type="submit"
           disabled={submitting}
-          className="min-h-[56px] w-full rounded-full bg-[#FA4A21] px-6 text-base font-bold text-[#111111] transition-opacity hover:opacity-95 disabled:opacity-50"
+          className="min-h-[56px] w-full rounded-full bg-[#FF4B1F] px-6 text-base font-bold text-[#111114] shadow-[0_12px_28px_rgba(255,75,31,0.28)] transition-all hover:bg-[#FF633B] disabled:opacity-50"
         >
           {submitting ? 'Saving…' : 'Save milestone'}
         </button>
@@ -301,7 +306,7 @@ export const MilestoneEditorScreen: React.FC<MilestoneEditorScreenProps> = ({
           <button
             type="button"
             onClick={() => setShowDeleteConfirm(true)}
-            className="min-h-[48px] w-full rounded-full bg-[#2A2A30] px-6 text-sm font-semibold text-[#E08E89] hover:bg-[#36363E]"
+            className="min-h-[48px] w-full rounded-full border border-[#E07670]/25 bg-[#24242B] px-6 text-sm font-semibold text-[#E07670] hover:bg-[#34343C]"
           >
             Remove milestone
           </button>

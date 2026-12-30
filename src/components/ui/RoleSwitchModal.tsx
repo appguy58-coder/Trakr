@@ -109,18 +109,18 @@ export const RoleSwitchModal: React.FC<RoleSwitchModalProps> = ({
       title={desiredRole === AttentionRole.Main ? 'Set Main project' : 'Set Secondary project'}
       onClose={onClose}
     >
-      <div className="space-y-5 text-sm leading-relaxed text-[#F2F1EE]">
+      <div className="space-y-5 text-sm leading-relaxed text-[#F5F4F1]">
         {isBlockedStatus ? (
           <div className="space-y-4">
-            <p className="text-[#9A9AA2]">
-              <strong className="text-[#F2F1EE]">{target.name}</strong> is currently{' '}
+            <p className="text-[#A5A3AA]">
+              <strong className="text-[#F5F4F1]">{target.name}</strong> is currently{' '}
               {formatStatus(target.status)}. Return it to Active first before assigning an attention
               role.
             </p>
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[48px] w-full rounded-full bg-[#2A2A30] px-6 font-semibold text-[#F2F1EE] hover:bg-[#3A3A42]"
+              className="min-h-[48px] w-full rounded-full border border-white/[0.08] bg-[#24242B] px-6 font-semibold text-[#F5F4F1] hover:bg-[#34343C]"
             >
               Got it
             </button>
@@ -128,19 +128,19 @@ export const RoleSwitchModal: React.FC<RoleSwitchModalProps> = ({
         ) : (
           <>
             {isPlanned && (
-              <div className="rounded-[20px] bg-[#121214] p-4">
+              <div className="rounded-[20px] border border-[#FF4B1F]/25 bg-[#111114] p-4">
                 <label className="flex cursor-pointer items-start gap-3">
                   <input
                     type="checkbox"
                     checked={activatePlanned}
                     onChange={(e) => setActivatePlanned(e.target.checked)}
-                    className="mt-1 h-5 w-5 accent-[#FA4A21]"
+                    className="mt-1 h-5 w-5 accent-[#FF4B1F]"
                   />
                   <span>
-                    <span className="block font-semibold text-[#F2F1EE]">
+                    <span className="block font-semibold text-[#F5F4F1]">
                       Activate “{target.name}” first
                     </span>
-                    <span className="text-[#9A9AA2]">
+                    <span className="text-[#A5A3AA]">
                       Planned projects must be Active before holding a Main or Secondary role.
                     </span>
                   </span>
@@ -150,26 +150,22 @@ export const RoleSwitchModal: React.FC<RoleSwitchModalProps> = ({
 
             {desiredRole === AttentionRole.Main && currentMain && (
               <div className="space-y-3">
-                <p className="text-[#9A9AA2]">
-                  <strong className="text-[#F2F1EE]">{currentMain.name}</strong> is currently your
+                <p className="text-[#A5A3AA]">
+                  <strong className="text-[#F5F4F1]">{currentMain.name}</strong> is currently your
                   Main project. Choose what happens to it:
                 </p>
                 <div className="space-y-2">
                   <button
                     type="button"
                     onClick={() => setOutcomeKind('secondary')}
-                    className={`flex min-h-[52px] w-full flex-col items-start justify-center rounded-[20px] px-4 py-3 text-left transition-colors ${
+                    className={`flex min-h-[52px] w-full flex-col items-start justify-center rounded-[20px] border px-4 py-3 text-left transition-colors ${
                       outcomeKind === 'secondary'
-                        ? 'bg-[#F2F1EE] text-[#111111]'
-                        : 'bg-[#2A2A30] text-[#F2F1EE] hover:bg-[#35353D]'
+                        ? 'border-[#8957F5]/60 bg-[#8957F5]/22 text-[#F5F4F1]'
+                        : 'border-white/[0.06] bg-[#24242B] text-[#F5F4F1] hover:bg-[#2F2F38]'
                     }`}
                   >
                     <span className="font-semibold">Move to Secondary</span>
-                    <span
-                      className={`text-xs ${
-                        outcomeKind === 'secondary' ? 'text-[#333333]' : 'text-[#9A9AA2]'
-                      }`}
-                    >
+                    <span className="text-xs text-[#A5A3AA]">
                       {secondariesFull
                         ? 'Both Secondary slots are full — pick one to step down below'
                         : 'Keep giving it controlled attention'}
@@ -179,18 +175,14 @@ export const RoleSwitchModal: React.FC<RoleSwitchModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setOutcomeKind('none')}
-                    className={`flex min-h-[52px] w-full flex-col items-start justify-center rounded-[20px] px-4 py-3 text-left transition-colors ${
+                    className={`flex min-h-[52px] w-full flex-col items-start justify-center rounded-[20px] border px-4 py-3 text-left transition-colors ${
                       outcomeKind === 'none'
-                        ? 'bg-[#F2F1EE] text-[#111111]'
-                        : 'bg-[#2A2A30] text-[#F2F1EE] hover:bg-[#35353D]'
+                        ? 'border-[#42C5EB]/60 bg-[#42C5EB]/18 text-[#F5F4F1]'
+                        : 'border-white/[0.06] bg-[#24242B] text-[#F5F4F1] hover:bg-[#2F2F38]'
                     }`}
                   >
                     <span className="font-semibold">Keep Active with no role</span>
-                    <span
-                      className={`text-xs ${
-                        outcomeKind === 'none' ? 'text-[#333333]' : 'text-[#9A9AA2]'
-                      }`}
-                    >
+                    <span className="text-xs text-[#A5A3AA]">
                       Stays in your Active library without occupying a Home slot
                     </span>
                   </button>
@@ -198,16 +190,16 @@ export const RoleSwitchModal: React.FC<RoleSwitchModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setOutcomeKind('pause')}
-                    className={`flex min-h-[52px] w-full flex-col items-start justify-center rounded-[20px] px-4 py-3 text-left transition-colors ${
+                    className={`flex min-h-[52px] w-full flex-col items-start justify-center rounded-[20px] border px-4 py-3 text-left transition-colors ${
                       outcomeKind === 'pause'
-                        ? 'bg-[#F2F1EE] text-[#111111]'
-                        : 'bg-[#2A2A30] text-[#F2F1EE] hover:bg-[#35353D]'
+                        ? 'border-[#F5F4F1]/60 bg-[#F5F4F1] text-[#111114]'
+                        : 'border-white/[0.06] bg-[#24242B] text-[#F5F4F1] hover:bg-[#2F2F38]'
                     }`}
                   >
                     <span className="font-semibold">Pause it</span>
                     <span
                       className={`text-xs ${
-                        outcomeKind === 'pause' ? 'text-[#333333]' : 'text-[#9A9AA2]'
+                        outcomeKind === 'pause' ? 'text-[#34343C]' : 'text-[#A5A3AA]'
                       }`}
                     >
                       Sets status to Paused and removes its attention role
@@ -228,14 +220,14 @@ export const RoleSwitchModal: React.FC<RoleSwitchModalProps> = ({
                     key={sec.id}
                     type="button"
                     onClick={() => setDisplaceId(sec.id)}
-                    className={`flex min-h-[48px] w-full items-center justify-between rounded-full px-5 font-medium transition-colors ${
+                    className={`flex min-h-[48px] w-full items-center justify-between rounded-full border px-5 font-medium transition-colors ${
                       displaceId === sec.id
-                        ? 'bg-[#F2F1EE] text-[#111111]'
-                        : 'bg-[#2A2A30] text-[#F2F1EE] hover:bg-[#35353D]'
+                        ? 'border-[#8957F5]/60 bg-[#8957F5]/22 text-[#F5F4F1]'
+                        : 'border-white/[0.06] bg-[#24242B] text-[#F5F4F1] hover:bg-[#2F2F38]'
                     }`}
                   >
                     <span className="truncate">{sec.name}</span>
-                    <span className="text-xs opacity-75">
+                    <span className="text-xs opacity-80">
                       {displaceId === sec.id ? 'Selected' : 'Replace'}
                     </span>
                   </button>
@@ -244,15 +236,15 @@ export const RoleSwitchModal: React.FC<RoleSwitchModalProps> = ({
             )}
 
             {desiredRole === AttentionRole.Secondary && !secondariesFull && (
-              <p className="text-[#9A9AA2]">
-                Add <strong className="text-[#F2F1EE]">{target.name}</strong> to one of your two
+              <p className="text-[#A5A3AA]">
+                Add <strong className="text-[#F5F4F1]">{target.name}</strong> to one of your two
                 Secondary attention slots on Home.
               </p>
             )}
 
             {desiredRole === AttentionRole.Main && !currentMain && !isPlanned && (
-              <p className="text-[#9A9AA2]">
-                Make <strong className="text-[#F2F1EE]">{target.name}</strong> your single Main
+              <p className="text-[#A5A3AA]">
+                Make <strong className="text-[#F5F4F1]">{target.name}</strong> your single Main
                 project on Home.
               </p>
             )}
@@ -261,7 +253,7 @@ export const RoleSwitchModal: React.FC<RoleSwitchModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[48px] flex-1 rounded-full bg-[#2A2A30] px-6 font-semibold text-[#F2F1EE] hover:bg-[#3A3A42]"
+                className="min-h-[48px] flex-1 rounded-full border border-white/[0.08] bg-[#24242B] px-6 font-semibold text-[#F5F4F1] hover:bg-[#34343C]"
               >
                 Cancel
               </button>
@@ -273,7 +265,9 @@ export const RoleSwitchModal: React.FC<RoleSwitchModalProps> = ({
                   ((needsDisplacementForMain || needsDisplacementForSecondary) && !displaceId)
                 }
                 onClick={handleConfirm}
-                className="min-h-[48px] flex-1 rounded-full bg-[#FA4A21] px-6 font-semibold text-[#111111] transition-opacity hover:opacity-90 disabled:opacity-40"
+                className={`min-h-[48px] flex-1 rounded-full px-6 font-bold text-[#111114] transition-all hover:brightness-105 disabled:opacity-40 ${
+                  desiredRole === AttentionRole.Secondary ? 'bg-[#8957F5] text-[#F5F4F1]' : 'bg-[#FF4B1F]'
+                }`}
               >
                 {submitting ? 'Saving…' : 'Confirm change'}
               </button>

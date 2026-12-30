@@ -151,8 +151,8 @@ export function calculateProjectProgress(
       isMeasurable: false,
       explanation:
         milestones.length > 0
-          ? 'No measurable work yet. Add tasks or complete a milestone.'
-          : 'No measurable work yet. Add a task or milestone to track progress.',
+          ? 'Add tasks or complete a milestone.'
+          : 'Add a task or milestone to start.',
       contributors: [],
       completedMilestones,
       totalMilestones: milestones.length,

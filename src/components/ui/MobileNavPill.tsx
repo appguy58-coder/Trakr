@@ -83,7 +83,7 @@ export const MobileNavPill: React.FC<MobileNavPillProps> = ({
               onClick={onGoHome}
               aria-current={isHome ? 'page' : undefined}
               className={`relative z-10 min-h-[46px] min-w-[98px] rounded-full px-5 text-sm font-semibold transition-colors duration-200 ${
-                isHome ? 'text-[#111111]' : 'text-[#E5E4E1]/88 hover:text-[#F2F1EE]'
+                isHome ? 'text-[#111114]' : 'text-[#F5F4F1]/82 hover:text-[#F5F4F1]'
               }`}
             >
               Home
@@ -94,7 +94,7 @@ export const MobileNavPill: React.FC<MobileNavPillProps> = ({
               onClick={onGoProjects}
               aria-current={isProjects ? 'page' : undefined}
               className={`relative z-10 min-h-[46px] min-w-[98px] rounded-full px-5 text-sm font-semibold transition-colors duration-200 ${
-                isProjects ? 'text-[#111111]' : 'text-[#E5E4E1]/88 hover:text-[#F2F1EE]'
+                isProjects ? 'text-[#111114]' : 'text-[#F5F4F1]/82 hover:text-[#F5F4F1]'
               }`}
             >
               Projects
@@ -102,12 +102,12 @@ export const MobileNavPill: React.FC<MobileNavPillProps> = ({
           </div>
         </div>
 
-        {/* Glossy orange Quick Capture orb */}
+        {/* Glossy Neon Orange Quick Capture orb */}
         <button
           type="button"
           onClick={onOpenCapture}
           aria-label="Quick capture"
-          className="nav-glass-orb relative z-10 flex h-[48px] w-[48px] shrink-0 items-center justify-center rounded-full bg-[#FA4A21] text-[#111111] transition-[transform,scale,box-shadow] duration-150 active:scale-92"
+          className="nav-glass-orb relative z-10 flex h-[48px] w-[48px] shrink-0 items-center justify-center rounded-full bg-[#FF4B1F] text-[#111114] transition-[transform,scale,box-shadow] duration-150 active:scale-92"
         >
           <Plus className="h-6 w-6 stroke-[2.5]" />
         </button>

@@ -136,7 +136,6 @@ export const ImportMarkdownScreen: React.FC<ImportMarkdownScreenProps> = ({
         setSaveError(res.error || 'Could not save the project. Your preview is still open.');
         setSubmitting(false);
       }
-      // On success, parent clears dirty state and navigates to the created project.
     } catch (err) {
       setSaveError(
         err instanceof Error
@@ -154,11 +153,11 @@ export const ImportMarkdownScreen: React.FC<ImportMarkdownScreenProps> = ({
       {step === 'input' ? (
         <>
           <header className="mb-6 flex items-center justify-between gap-4">
-            <h1 className="font-display text-3xl tracking-tight text-[#F2F1EE]">Import</h1>
+            <h1 className="font-display text-3xl tracking-tight text-[#F5F4F1]">Import</h1>
             <button
               type="button"
               onClick={handleCancelClick}
-              className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] transition-colors hover:bg-[#36363E]"
+              className="min-h-[44px] rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] transition-colors hover:bg-[#34343C]"
             >
               Cancel
             </button>
@@ -166,9 +165,9 @@ export const ImportMarkdownScreen: React.FC<ImportMarkdownScreenProps> = ({
 
           <div className="space-y-4">
             {/* File & Template controls */}
-            <section className="rounded-[28px] bg-[#1D1D21] p-5 sm:p-6">
-              <p className="text-sm text-[#D6D6DB]">
-                Choose a <span className="font-semibold text-[#F2F1EE]">.md</span> file or paste
+            <section className="neon-surface rounded-[28px] p-5 sm:p-6">
+              <p className="text-sm text-[#D8D7DC]">
+                Choose a <span className="font-semibold text-[#42C5EB]">.md</span> file or paste
                 Markdown below to create one new planned project with milestones and tasks.
               </p>
 
@@ -184,7 +183,7 @@ export const ImportMarkdownScreen: React.FC<ImportMarkdownScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex min-h-[46px] items-center gap-2 rounded-full bg-[#F2F1EE] px-5 text-sm font-bold text-[#111111] transition-opacity hover:opacity-90"
+                  className="flex min-h-[46px] items-center gap-2 rounded-full bg-[#F5F4F1] px-5 text-sm font-bold text-[#111114] transition-opacity hover:opacity-92"
                 >
                   <Upload className="h-4 w-4" />
                   <span>Choose file</span>
@@ -192,45 +191,45 @@ export const ImportMarkdownScreen: React.FC<ImportMarkdownScreenProps> = ({
                 <button
                   type="button"
                   onClick={() => void handleCopyTemplate()}
-                  className="flex min-h-[46px] items-center gap-2 rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] transition-colors hover:bg-[#36363E]"
+                  className="flex min-h-[46px] items-center gap-2 rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] transition-colors hover:bg-[#34343C]"
                 >
                   {copyFeedback === 'copied' ? (
-                    <Check className="h-4 w-4 text-[#C6F21A]" />
+                    <Check className="h-4 w-4 text-[#C1F000]" />
                   ) : (
-                    <Copy className="h-4 w-4" />
+                    <Copy className="h-4 w-4 text-[#42C5EB]" />
                   )}
                   <span>{copyFeedback === 'copied' ? 'Template copied' : 'Copy template'}</span>
                 </button>
               </div>
 
               {copyFeedback === 'error' && (
-                <p role="alert" className="mt-3 text-xs font-medium text-[#E08E89]">
+                <p role="alert" className="mt-3 text-xs font-medium text-[#E07670]">
                   Clipboard access is unavailable. You can still write or paste Markdown below.
                 </p>
               )}
 
               {sourceFileName && (
-                <p className="mt-3 text-xs text-[#9A9AA2]">
-                  Loaded from <span className="font-medium text-[#F2F1EE]">{sourceFileName}</span>
+                <p className="mt-3 text-xs text-[#A5A3AA]">
+                  Loaded from <span className="font-medium text-[#42C5EB]">{sourceFileName}</span>
                 </p>
               )}
 
               {fileError && (
-                <p role="alert" className="mt-3 text-sm font-medium text-[#E08E89]">
+                <p role="alert" className="mt-3 text-sm font-medium text-[#E07670]">
                   {fileError}
                 </p>
               )}
             </section>
 
             {/* Paste textarea card */}
-            <section className="rounded-[28px] bg-[#1D1D21] p-5 sm:p-6">
+            <section className="neon-surface rounded-[28px] p-5 sm:p-6">
               <div className="mb-2 flex items-center justify-between gap-3">
-                <label htmlFor={textareaId} className="text-sm font-semibold text-[#F2F1EE]">
+                <label htmlFor={textareaId} className="text-sm font-semibold text-[#F5F4F1]">
                   Markdown text
                 </label>
                 <span
                   className={`text-xs tabular-nums ${
-                    isOverByteLimit ? 'font-semibold text-[#E08E89]' : 'text-[#9A9AA2]'
+                    isOverByteLimit ? 'font-semibold text-[#E07670]' : 'text-[#A5A3AA]'
                   }`}
                 >
                   {(byteCount / 1024).toFixed(byteCount > 0 && byteCount < 1024 ? 1 : 0)} / 200 KB
@@ -247,12 +246,12 @@ export const ImportMarkdownScreen: React.FC<ImportMarkdownScreenProps> = ({
                 rows={13}
                 spellCheck={false}
                 placeholder={`# Portfolio website\nOutcome: A live site that shows my best work\n\n## Design\n- [ ] Choose a layout`}
-                className="w-full rounded-[20px] border border-[#6A6A74] bg-[#121214] p-4 font-mono text-sm leading-relaxed text-[#F2F1EE] placeholder:text-[#6A6A74]"
+                className="w-full rounded-[20px] border border-[#5E5E68] bg-[#111114] p-4 font-mono text-sm leading-relaxed text-[#F5F4F1] placeholder:text-[#5E5E68] focus:border-[#42C5EB] focus:outline-none"
               />
-              <p className="mt-2.5 text-xs text-[#9A9AA2]">
+              <p className="mt-2.5 text-xs text-[#A5A3AA]">
                 Limits: 200 KB, 50 milestones, 500 tasks. Milestones support optional{' '}
-                <code className="text-[#D6D6DB]">| start YYYY-MM-DD | target YYYY-MM-DD</code>. Use{' '}
-                <code className="text-[#D6D6DB]">\|</code> for a literal pipe in a title.
+                <code className="text-[#42C5EB]">| start YYYY-MM-DD | target YYYY-MM-DD</code>. Use{' '}
+                <code className="text-[#42C5EB]">\|</code> for a literal pipe in a title.
               </p>
             </section>
 
@@ -261,19 +260,19 @@ export const ImportMarkdownScreen: React.FC<ImportMarkdownScreenProps> = ({
               <section
                 role="alert"
                 aria-label="Import validation errors"
-                className="motion-fade-up rounded-[28px] border border-[#CE7772]/60 bg-[#1D1D21] p-5 sm:p-6"
+                className="motion-fade-up rounded-[28px] border border-[#E07670]/50 bg-[#1B1B20] p-5 sm:p-6"
               >
                 <h2
                   ref={errorHeadingRef}
                   tabIndex={-1}
-                  className="font-display text-lg text-[#E08E89] outline-none"
+                  className="font-display text-lg text-[#E07670] outline-none"
                 >
                   {errors.length === 1 ? '1 error found' : `${errors.length} errors found`}
                 </h2>
-                <ul className="mt-3 space-y-2 text-sm text-[#F2F1EE]">
+                <ul className="mt-3 space-y-2 text-sm text-[#F5F4F1]">
                   {errors.map((err, i) => (
                     <li key={`${err.line}-${i}`} className="flex items-start gap-2.5">
-                      <span className="mt-0.5 shrink-0 font-mono text-xs font-semibold text-[#E08E89] tabular-nums">
+                      <span className="mt-0.5 shrink-0 font-mono text-xs font-semibold text-[#E07670] tabular-nums">
                         Line {err.line}
                       </span>
                       <span className="min-w-0 break-words">{err.message}</span>
@@ -287,7 +286,7 @@ export const ImportMarkdownScreen: React.FC<ImportMarkdownScreenProps> = ({
               type="button"
               onClick={handlePreview}
               disabled={!markdown.trim()}
-              className="min-h-[54px] w-full rounded-full bg-[#FA4A21] px-6 text-base font-bold text-[#111111] transition-opacity hover:opacity-95 disabled:opacity-45"
+              className="min-h-[54px] w-full rounded-full bg-[#FF4B1F] px-6 text-base font-bold text-[#111114] shadow-[0_12px_28px_rgba(255,75,31,0.28)] transition-all hover:bg-[#FF633B] disabled:opacity-45"
             >
               Preview
             </button>
@@ -301,7 +300,7 @@ export const ImportMarkdownScreen: React.FC<ImportMarkdownScreenProps> = ({
               <h1
                 ref={previewHeadingRef}
                 tabIndex={-1}
-                className="font-display text-3xl tracking-tight text-[#F2F1EE] outline-none"
+                className="font-display text-3xl tracking-tight text-[#F5F4F1] outline-none"
               >
                 Preview
               </h1>
@@ -312,34 +311,32 @@ export const ImportMarkdownScreen: React.FC<ImportMarkdownScreenProps> = ({
                   setSaveError(null);
                   setStep('input');
                 }}
-                className="min-h-[44px] rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] transition-colors hover:bg-[#36363E] disabled:opacity-50"
+                className="min-h-[44px] rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] transition-colors hover:bg-[#34343C] disabled:opacity-50"
               >
                 Edit text
               </button>
             </header>
 
             <div className="space-y-4">
-              {/* Save error kept visible on Preview */}
               {saveError && (
                 <section
                   role="alert"
-                  className="motion-fade-up rounded-[28px] border border-[#CE7772]/60 bg-[#1D1D21] p-5 text-sm text-[#E08E89]"
+                  className="motion-fade-up rounded-[28px] border border-[#E07670]/50 bg-[#1B1B20] p-5 text-sm text-[#E07670]"
                 >
                   <p className="font-semibold">Project was not saved</p>
-                  <p className="mt-1 break-words text-[#F2F1EE]">{saveError}</p>
+                  <p className="mt-1 break-words text-[#F5F4F1]">{saveError}</p>
                 </section>
               )}
 
-              {/* Duplicate project name warning (still allows continuing) */}
               {duplicateName && (
                 <section
                   role="status"
-                  className="motion-fade-up flex items-start gap-3 rounded-[28px] bg-[#D5A76C]/15 p-5 text-sm text-[#F2F1EE]"
+                  className="motion-fade-up flex items-start gap-3 rounded-[28px] border border-[#D5A76C]/30 bg-[#D5A76C]/12 p-5 text-sm text-[#F5F4F1]"
                 >
                   <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#D5A76C]" />
                   <div>
                     <p className="font-semibold text-[#D5A76C]">A project with this name already exists</p>
-                    <p className="mt-1 text-[#D6D6DB]">
+                    <p className="mt-1 text-[#D8D7DC]">
                       Creating this import will add a separate new Planned project named &ldquo;
                       {draft.name}&rdquo;.
                     </p>
@@ -350,66 +347,66 @@ export const ImportMarkdownScreen: React.FC<ImportMarkdownScreenProps> = ({
               {/* Counts summary */}
               <section
                 aria-label="Import summary"
-                className="grid grid-cols-3 gap-3 rounded-[28px] bg-[#1D1D21] p-5 text-center sm:p-6"
+                className="grid grid-cols-3 gap-3 sm:gap-4"
               >
-                <div>
-                  <p className="font-display text-2xl text-[#F2F1EE] tabular-nums sm:text-3xl">
+                <div className="neon-glow-lime rounded-[24px] p-4 text-center sm:p-5">
+                  <p className="font-display text-2xl text-[#C1F000] tabular-nums sm:text-3xl">
                     {stats.milestoneCount}
                   </p>
-                  <p className="mt-1 text-xs text-[#9A9AA2]">
+                  <p className="mt-1 text-xs text-[#A5A3AA]">
                     {stats.milestoneCount === 1 ? 'Milestone' : 'Milestones'}
                   </p>
                 </div>
-                <div>
-                  <p className="font-display text-2xl text-[#F2F1EE] tabular-nums sm:text-3xl">
+                <div className="neon-glow-cyan rounded-[24px] p-4 text-center sm:p-5">
+                  <p className="font-display text-2xl text-[#42C5EB] tabular-nums sm:text-3xl">
                     {stats.taskCount}
                   </p>
-                  <p className="mt-1 text-xs text-[#9A9AA2]">
+                  <p className="mt-1 text-xs text-[#A5A3AA]">
                     {stats.taskCount === 1 ? 'Task' : 'Tasks'}
                   </p>
                 </div>
-                <div>
-                  <p className="font-display text-2xl text-[#F2F1EE] tabular-nums sm:text-3xl">
+                <div className="neon-surface rounded-[24px] p-4 text-center sm:p-5">
+                  <p className="font-display text-2xl text-[#F5F4F1] tabular-nums sm:text-3xl">
                     {stats.completedTaskCount}
                   </p>
-                  <p className="mt-1 text-xs text-[#9A9AA2]">Completed</p>
+                  <p className="mt-1 text-xs text-[#A5A3AA]">Completed</p>
                 </div>
               </section>
 
               {/* Project fields (view-only, plain text) */}
-              <section aria-label="Project details" className="rounded-[28px] bg-[#1D1D21] p-5 sm:p-6">
-                <p className="text-xs font-medium text-[#9A9AA2]">New Planned project · No attention role</p>
-                <h2 className="mt-1.5 break-words font-display text-2xl leading-tight text-[#F2F1EE]">
+              <section aria-label="Project details" className="neon-surface rounded-[28px] p-5 sm:p-6">
+                <p className="text-xs font-semibold text-[#42C5EB]">New Planned project · No attention role</p>
+                <h2 className="mt-1.5 break-words font-display text-2xl leading-tight text-[#F5F4F1]">
                   {draft.name}
                 </h2>
                 <dl className="mt-4 space-y-3 text-sm">
                   <div>
-                    <dt className="text-xs font-medium text-[#9A9AA2]">Outcome</dt>
-                    <dd className="mt-0.5 break-words text-[#F2F1EE]">{draft.desired_outcome}</dd>
+                    <dt className="text-xs font-medium text-[#A5A3AA]">Outcome</dt>
+                    <dd className="mt-0.5 break-words text-[#F5F4F1]">{draft.desired_outcome}</dd>
                   </div>
                   {draft.description && (
                     <div>
-                      <dt className="text-xs font-medium text-[#9A9AA2]">Description</dt>
-                      <dd className="mt-0.5 break-words text-[#F2F1EE]">{draft.description}</dd>
+                      <dt className="text-xs font-medium text-[#A5A3AA]">Description</dt>
+                      <dd className="mt-0.5 break-words text-[#F5F4F1]">{draft.description}</dd>
                     </div>
                   )}
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div>
-                      <dt className="text-xs font-medium text-[#9A9AA2]">Priority</dt>
-                      <dd className="mt-0.5 text-[#F2F1EE]">{formatPriority(draft.priority)}</dd>
+                      <dt className="text-xs font-medium text-[#A5A3AA]">Priority</dt>
+                      <dd className="mt-0.5 text-[#F5F4F1]">{formatPriority(draft.priority)}</dd>
                     </div>
                     {draft.start_date && (
                       <div>
-                        <dt className="text-xs font-medium text-[#9A9AA2]">Start</dt>
-                        <dd className="mt-0.5 text-[#F2F1EE] tabular-nums">
+                        <dt className="text-xs font-medium text-[#A5A3AA]">Start</dt>
+                        <dd className="mt-0.5 text-[#F5F4F1] tabular-nums">
                           {formatShortDate(draft.start_date)}
                         </dd>
                       </div>
                     )}
                     {draft.deadline && (
                       <div>
-                        <dt className="text-xs font-medium text-[#9A9AA2]">Deadline</dt>
-                        <dd className="mt-0.5 text-[#F2F1EE] tabular-nums">
+                        <dt className="text-xs font-medium text-[#A5A3AA]">Deadline</dt>
+                        <dd className="mt-0.5 text-[#F5F4F1] tabular-nums">
                           {formatShortDate(draft.deadline)}
                         </dd>
                       </div>
@@ -417,8 +414,8 @@ export const ImportMarkdownScreen: React.FC<ImportMarkdownScreenProps> = ({
                   </div>
                   {draft.notes && (
                     <div>
-                      <dt className="text-xs font-medium text-[#9A9AA2]">Notes</dt>
-                      <dd className="mt-0.5 whitespace-pre-wrap break-words text-[#F2F1EE]">
+                      <dt className="text-xs font-medium text-[#A5A3AA]">Notes</dt>
+                      <dd className="mt-0.5 whitespace-pre-wrap break-words text-[#F5F4F1]">
                         {draft.notes}
                       </dd>
                     </div>
@@ -426,12 +423,11 @@ export const ImportMarkdownScreen: React.FC<ImportMarkdownScreenProps> = ({
                 </dl>
               </section>
 
-              {/* Tasks before the first milestone */}
               {unassignedTasks.length > 0 && (
-                <section aria-label="Project tasks" className="rounded-[28px] bg-[#1D1D21] p-5 sm:p-6">
+                <section aria-label="Project tasks" className="neon-surface rounded-[28px] p-5 sm:p-6">
                   <div className="mb-3 flex items-center justify-between gap-3">
-                    <h2 className="font-display text-lg text-[#F2F1EE]">Project tasks</h2>
-                    <span className="text-xs text-[#9A9AA2] tabular-nums">
+                    <h2 className="font-display text-lg text-[#F5F4F1]">Project tasks</h2>
+                    <span className="text-xs font-semibold text-[#42C5EB] tabular-nums">
                       {unassignedTasks.length} {unassignedTasks.length === 1 ? 'task' : 'tasks'}
                     </span>
                   </div>
@@ -443,7 +439,6 @@ export const ImportMarkdownScreen: React.FC<ImportMarkdownScreenProps> = ({
                 </section>
               )}
 
-              {/* Milestones in file order */}
               {draft.milestones.map((milestone, mIdx) => {
                 const msTasks = draft.tasks.filter((t) => t.milestoneIndex === mIdx);
                 const allChecked =
@@ -453,15 +448,15 @@ export const ImportMarkdownScreen: React.FC<ImportMarkdownScreenProps> = ({
                   <section
                     key={`m-${mIdx}`}
                     aria-label={`Milestone ${milestone.name}`}
-                    className="rounded-[28px] bg-[#1D1D21] p-5 sm:p-6"
+                    className="neon-surface rounded-[28px] p-5 sm:p-6"
                   >
                     <div className="mb-3 flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <h2 className="break-words font-display text-lg text-[#F2F1EE]">
+                        <h2 className="break-words font-display text-lg text-[#F5F4F1]">
                           {milestone.name}
                         </h2>
                         {(milestone.start_date || milestone.target_date) && (
-                          <p className="mt-0.5 text-xs text-[#9A9AA2] tabular-nums">
+                          <p className="mt-0.5 text-xs text-[#A5A3AA] tabular-nums">
                             {milestone.start_date && milestone.target_date
                               ? `${formatShortDate(milestone.start_date)} – ${formatShortDate(milestone.target_date)}`
                               : milestone.start_date
@@ -470,7 +465,7 @@ export const ImportMarkdownScreen: React.FC<ImportMarkdownScreenProps> = ({
                           </p>
                         )}
                       </div>
-                      <span className="shrink-0 text-xs text-[#9A9AA2] tabular-nums">
+                      <span className="shrink-0 text-xs font-semibold text-[#C1F000] tabular-nums">
                         {msTasks.length} {msTasks.length === 1 ? 'task' : 'tasks'}
                       </span>
                     </div>
@@ -482,7 +477,7 @@ export const ImportMarkdownScreen: React.FC<ImportMarkdownScreenProps> = ({
                     )}
 
                     {msTasks.length === 0 ? (
-                      <p className="text-sm text-[#9A9AA2]">No tasks yet.</p>
+                      <p className="text-sm text-[#A5A3AA]">No tasks yet.</p>
                     ) : (
                       <ul className="space-y-2.5">
                         {msTasks.map((task, tIdx) => (
@@ -494,13 +489,12 @@ export const ImportMarkdownScreen: React.FC<ImportMarkdownScreenProps> = ({
                 );
               })}
 
-              {/* Primary actions */}
               <div className="flex flex-col gap-3 pt-2 sm:flex-row-reverse">
                 <button
                   type="button"
                   disabled={submitting}
                   onClick={() => void handleConfirmCreate()}
-                  className="min-h-[54px] flex-1 rounded-full bg-[#FA4A21] px-6 text-base font-bold text-[#111111] transition-opacity hover:opacity-95 disabled:opacity-50"
+                  className="min-h-[54px] flex-1 rounded-full bg-[#FF4B1F] px-6 text-base font-bold text-[#111114] shadow-[0_12px_28px_rgba(255,75,31,0.28)] transition-all hover:bg-[#FF633B] disabled:opacity-50"
                 >
                   {submitting ? 'Creating…' : 'Create project'}
                 </button>
@@ -508,7 +502,7 @@ export const ImportMarkdownScreen: React.FC<ImportMarkdownScreenProps> = ({
                   type="button"
                   disabled={submitting}
                   onClick={handleCancelClick}
-                  className="min-h-[54px] flex-1 rounded-full bg-[#2A2A30] px-6 text-base font-semibold text-[#F2F1EE] transition-colors hover:bg-[#36363E] disabled:opacity-50"
+                  className="min-h-[54px] flex-1 rounded-full border border-white/[0.08] bg-[#24242B] px-6 text-base font-semibold text-[#F5F4F1] transition-colors hover:bg-[#34343C] disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -549,19 +543,19 @@ const TaskPreviewRow: React.FC<TaskPreviewRowProps> = ({ task }) => {
   ].filter(Boolean);
 
   return (
-    <li className="flex items-start gap-3 rounded-[18px] bg-[#121214] px-4 py-3 text-sm">
+    <li className="flex items-start gap-3 rounded-[18px] border border-white/[0.06] bg-[#111114] px-4 py-3 text-sm">
       <span className="mt-0.5 shrink-0" aria-label={isDone ? 'Completed' : 'To do'}>
         {isDone ? (
-          <Check className="h-4.5 w-4.5 text-[#C6F21A]" />
+          <Check className="h-4.5 w-4.5 text-[#C1F000]" />
         ) : (
-          <Square className="h-4.5 w-4.5 text-[#6A6A74]" />
+          <Square className="h-4.5 w-4.5 text-[#42C5EB]/70" />
         )}
       </span>
       <div className="min-w-0 flex-1">
-        <p className={`break-words ${isDone ? 'text-[#9A9AA2] line-through' : 'text-[#F2F1EE]'}`}>
+        <p className={`break-words ${isDone ? 'text-[#A5A3AA] line-through' : 'text-[#F5F4F1]'}`}>
           {task.title}
         </p>
-        <p className="mt-0.5 text-xs text-[#9A9AA2]">{metaParts.join(' · ')}</p>
+        <p className="mt-0.5 text-xs text-[#A5A3AA]">{metaParts.join(' · ')}</p>
       </div>
     </li>
   );

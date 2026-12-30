@@ -9,8 +9,8 @@ import {
   type Task,
 } from '../../domain/types';
 import { calculateProjectProgress } from '../../domain/progress';
-import { getSecondaryProjects } from '../../domain/rules';
 import { formatPriority, formatRoleShort, formatStatus } from '../../utils/format';
+import { getProjectAccentTheme } from '../../utils/projectAccent';
 
 interface ProjectsScreenProps {
   projects: Project[];
@@ -67,15 +67,6 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
     return map;
   }, [projects]);
 
-  const secondarySlotById = useMemo(() => {
-    const map = new Map<string, number>();
-    const ordered = getSecondaryProjects(projects);
-    ordered.forEach((p, idx) => {
-      map.set(p.id, p.attention_slot ?? idx + 1);
-    });
-    return map;
-  }, [projects]);
-
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return projects
@@ -106,16 +97,16 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
   return (
     <div className="mx-auto w-full max-w-2xl px-5 pb-28 pt-6 sm:px-8 lg:max-w-5xl lg:px-10 lg:pb-14 lg:pt-10">
       <header className="mb-5 flex items-center justify-between gap-4">
-        <h1 className="font-display text-3xl tracking-tight text-[#F2F1EE]">Projects</h1>
+        <h1 className="font-display text-3xl tracking-tight text-[#F5F4F1]">Projects</h1>
         <button
           type="button"
           onClick={() => {
             setShowSearch((prev) => !prev);
             if (showSearch) setQuery('');
           }}
-          className="flex min-h-[44px] items-center gap-2 rounded-full bg-[#2A2A30] px-5 text-sm font-semibold text-[#F2F1EE] transition-colors hover:bg-[#36363E]"
+          className="flex min-h-[44px] items-center gap-2 rounded-full border border-white/[0.08] bg-[#24242B] px-5 text-sm font-semibold text-[#F5F4F1] transition-colors hover:bg-[#34343C]"
         >
-          {showSearch ? <X className="h-4 w-4" /> : <Search className="h-4 w-4" />}
+          {showSearch ? <X className="h-4 w-4 text-[#42C5EB]" /> : <Search className="h-4 w-4 text-[#42C5EB]" />}
           <span>{showSearch ? 'Close' : 'Search'}</span>
         </button>
       </header>
@@ -129,13 +120,13 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
             placeholder="Search projects by name or outcome…"
             aria-label="Search projects"
             autoFocus
-            className="min-h-[48px] flex-1 rounded-[20px] border border-[#6A6A74] bg-[#1D1D21] px-4 text-sm text-[#F2F1EE] placeholder:text-[#9A9AA2]"
+            className="min-h-[48px] flex-1 rounded-[20px] border border-[#5E5E68] bg-[#1B1B20] px-4 text-sm text-[#F5F4F1] placeholder:text-[#A5A3AA] focus:border-[#42C5EB] focus:outline-none"
           />
           <select
             aria-label="Sort projects"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as 'attention' | 'priority' | 'updated')}
-            className="min-h-[48px] rounded-[20px] border border-[#6A6A74] bg-[#1D1D21] px-4 text-sm text-[#F2F1EE]"
+            className="min-h-[48px] rounded-[20px] border border-[#5E5E68] bg-[#1B1B20] px-4 text-sm text-[#F5F4F1] focus:border-[#42C5EB] focus:outline-none"
           >
             <option value="attention">Sort: Attention</option>
             <option value="priority">Sort: Priority</option>
@@ -155,106 +146,127 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
               type="button"
               aria-pressed={active}
               onClick={() => setStatusFilter(tab.id)}
-              className={`min-h-[44px] whitespace-nowrap rounded-full px-5 text-sm font-semibold transition-colors ${
+              className={`min-h-[44px] whitespace-nowrap rounded-full border px-5 text-sm font-semibold transition-colors ${
                 active
-                  ? 'bg-[#F2F1EE] text-[#111111]'
-                  : 'bg-[#2A2A30] text-[#F2F1EE] hover:bg-[#36363E]'
+                  ? tab.id === ProjectStatus.Completed
+                    ? 'border-[#C1F000]/60 bg-[#C1F000] text-[#111114]'
+                    : 'border-white/20 bg-[#F5F4F1] text-[#111114]'
+                  : 'border-white/[0.06] bg-[#24242B] text-[#F5F4F1] hover:bg-[#34343C]'
               }`}
             >
               {tab.label}
-              {count > 0 && <span className="ml-1.5 tabular-nums opacity-80">{count}</span>}
+              {count > 0 && <span className="ml-1.5 tabular-nums opacity-75">{count}</span>}
             </button>
           );
         })}
       </div>
 
-      {/* Project list */}
+      {/* Project list with consistent per-project Neon accent identities */}
       {filtered.length === 0 ? (
-        <div key={`empty-${statusFilter}`} className="motion-fade-up rounded-[28px] bg-[#1D1D21] p-8 text-center">
-          <p className="font-display text-lg text-[#F2F1EE]">
+        <div key={`empty-${statusFilter}`} className="motion-fade-up neon-surface rounded-[28px] p-8 text-center">
+          <p className="font-display text-lg text-[#F5F4F1]">
             No {formatStatus(statusFilter).toLowerCase()} projects
           </p>
-          <p className="mx-auto mt-2 max-w-sm text-sm text-[#9A9AA2]">
+          <p className="mx-auto mt-1.5 max-w-xs text-sm text-[#A5A3AA]">
             {query.trim()
-              ? 'No projects matched your search in this status group.'
+              ? 'No matching projects.'
               : statusFilter === ProjectStatus.Active
-                ? 'Create your first project with a clear desired outcome to get started.'
-                : `Projects marked ${formatStatus(statusFilter)} will appear here.`}
+                ? 'Start a project to track it here.'
+                : `Nothing ${formatStatus(statusFilter).toLowerCase()} yet.`}
           </p>
         </div>
       ) : (
         <div key={`list-${statusFilter}-${sortBy}`} className="motion-fade-up grid grid-cols-1 gap-3.5 md:grid-cols-2">
           {filtered.map((project) => {
             const prog = calculateProjectProgress(project, milestones, tasks);
-            const isMain = project.attention_role === AttentionRole.Main;
-            const slot = secondarySlotById.get(project.id);
-            const barColor = isMain
-              ? 'bg-[#111111]'
-              : slot === 1
-                ? 'bg-[#8B6BFF]'
-                : slot === 2
-                  ? 'bg-[#C6F21A]'
-                  : 'bg-[#53C9F0]';
-
+            const accent = getProjectAccentTheme(project, projects);
+            const isMainHero = project.attention_role === AttentionRole.Main && project.status === ProjectStatus.Active;
             const roleLabel =
               project.attention_role !== AttentionRole.None
                 ? `${formatRoleShort(project.attention_role)} · `
                 : '';
+
+            if (isMainHero) {
+              return (
+                <button
+                  key={project.id}
+                  type="button"
+                  onClick={() => onOpenProject(project.id)}
+                  className="neon-main-gradient flex min-h-[140px] w-full flex-col justify-between rounded-[28px] p-5 text-left text-[#111114] transition-all active:scale-[0.99] hover:brightness-[1.03] sm:p-6"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#111114]/75">
+                        {roleLabel}
+                        {formatPriority(project.priority)}
+                      </p>
+                      <h2 className="mt-1 truncate font-display text-xl leading-tight text-[#111114]">
+                        {project.name}
+                      </h2>
+                    </div>
+                    <span className="shrink-0 font-display text-2xl text-[#111114] tabular-nums">
+                      {prog.displayPercent !== null ? `${prog.displayPercent}%` : '—'}
+                    </span>
+                  </div>
+
+                  <div className="mt-4">
+                    {prog.displayPercent !== null ? (
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#FDE1D5]/70">
+                        <div
+                          className="progress-fill h-full rounded-full bg-[#111114]"
+                          style={{ width: `${Math.max(3, Math.min(100, prog.displayPercent))}%` }}
+                        />
+                      </div>
+                    ) : (
+                      <p className="text-xs font-semibold text-[#111114]/75">Not started</p>
+                    )}
+                  </div>
+                </button>
+              );
+            }
+
+            const cardClass =
+              project.attention_role === AttentionRole.Secondary && project.status === ProjectStatus.Active
+                ? accent.strongGlowCardClass
+                : project.status === ProjectStatus.Completed
+                  ? 'neon-glow-lime'
+                  : 'neon-surface hover:bg-[#222228]';
 
             return (
               <button
                 key={project.id}
                 type="button"
                 onClick={() => onOpenProject(project.id)}
-                className={`flex min-h-[132px] w-full flex-col justify-between rounded-[28px] p-5 text-left transition-transform active:scale-[0.99] sm:p-6 ${
-                  isMain
-                    ? 'bg-[#FA4A21] text-[#111111] hover:brightness-105'
-                    : 'bg-[#1D1D21] text-[#F2F1EE] hover:bg-[#24242A]'
-                }`}
+                className={`${cardClass} flex min-h-[140px] w-full flex-col justify-between rounded-[28px] p-5 text-left text-[#F5F4F1] transition-all active:scale-[0.99] hover:brightness-105 sm:p-6`}
               >
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
-                    <p
-                      className={`text-xs font-medium ${
-                        isMain ? 'text-[#111111]/85' : 'text-[#9A9AA2]'
-                      }`}
-                    >
-                      {roleLabel}
-                      {formatPriority(project.priority)} priority
+                    <p className={`flex items-center gap-1.5 text-xs font-semibold ${accent.textClass}`}>
+                      <span className={`h-2 w-2 rounded-full ${accent.dotClass}`} aria-hidden="true" />
+                      <span>
+                        {roleLabel}
+                        {formatPriority(project.priority)}
+                      </span>
                     </p>
-                    <h2
-                      className={`mt-1 truncate font-display text-xl leading-tight ${
-                        isMain ? 'text-[#111111]' : 'text-[#F2F1EE]'
-                      }`}
-                    >
+                    <h2 className="mt-1 truncate font-display text-xl leading-tight text-[#F5F4F1]">
                       {project.name}
                     </h2>
                   </div>
-                  <span
-                    className={`shrink-0 font-display text-2xl tabular-nums ${
-                      isMain ? 'text-[#111111]' : 'text-[#F2F1EE]'
-                    }`}
-                  >
+                  <span className="shrink-0 font-display text-2xl text-[#F5F4F1] tabular-nums">
                     {prog.displayPercent !== null ? `${prog.displayPercent}%` : '—'}
                   </span>
                 </div>
 
                 <div className="mt-4">
                   {prog.displayPercent !== null ? (
-                    <div
-                      className={`h-2.5 w-full overflow-hidden rounded-full ${
-                        isMain ? 'bg-[#FDE1D5]/80' : 'bg-[#2A2A30]'
-                      }`}
-                    >
+                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#34343C]">
                       <div
-                        className={`progress-fill h-full rounded-full ${barColor}`}
+                        className={`progress-fill h-full rounded-full ${accent.progressFillClass}`}
                         style={{ width: `${Math.max(3, Math.min(100, prog.displayPercent))}%` }}
                       />
                     </div>
                   ) : (
-                    <p className={`text-xs font-medium ${isMain ? 'text-[#111111]/85' : 'text-[#9A9AA2]'}`}>
-                      Not started
-                    </p>
+                    <p className="text-xs font-medium text-[#A5A3AA]">Not started</p>
                   )}
                 </div>
               </button>
@@ -267,14 +279,14 @@ export const ProjectsScreen: React.FC<ProjectsScreenProps> = ({
         <button
           type="button"
           onClick={onCreateProject}
-          className="min-h-[54px] flex-1 rounded-full bg-[#2A2A30] px-6 text-base font-semibold text-[#F2F1EE] transition-colors hover:bg-[#36363E]"
+          className="min-h-[54px] flex-1 rounded-full bg-[#FF4B1F] px-6 text-base font-bold text-[#111114] shadow-[0_10px_24px_rgba(255,75,31,0.28)] transition-all hover:bg-[#FF633B]"
         >
           New project
         </button>
         <button
           type="button"
           onClick={onImportProject}
-          className="min-h-[54px] flex-1 rounded-full bg-[#1D1D21] px-6 text-base font-semibold text-[#F2F1EE] transition-colors hover:bg-[#2A2A30]"
+          className="min-h-[54px] flex-1 rounded-full border border-white/[0.08] bg-[#24242B] px-6 text-base font-semibold text-[#F5F4F1] transition-colors hover:bg-[#34343C]"
         >
           Import
         </button>

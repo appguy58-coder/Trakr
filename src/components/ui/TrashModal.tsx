@@ -55,26 +55,26 @@ export const TrashModal: React.FC<TrashModalProps> = ({
 
   return (
     <Modal open={open} title="Recently deleted" onClose={onClose} maxWidthClass="max-w-xl">
-      <div className="space-y-5 text-sm text-[#D6D6DB]">
-        <p className="text-xs leading-relaxed text-[#9A9AA2]">
+      <div className="space-y-5 text-sm text-[#D8D7DC]">
+        <p className="text-xs leading-relaxed text-[#A5A3AA]">
           Soft-deleted tasks, milestones, and Inbox items stay here and in backups so history stays intact. Restore any item below.
         </p>
 
         {error && (
-          <div role="alert" className="rounded-[16px] bg-[#E08E89]/15 px-4 py-3 text-xs text-[#F2F1EE]">
+          <div role="alert" className="rounded-[16px] border border-[#E07670]/35 bg-[#E07670]/14 px-4 py-3 text-xs text-[#F5F4F1]">
             {error}
           </div>
         )}
 
         {deleted.totalCount === 0 ? (
-          <div className="rounded-[20px] bg-[#121214] p-6 text-center text-sm text-[#9A9AA2]">
+          <div className="rounded-[20px] border border-white/[0.06] bg-[#111114] p-6 text-center text-sm text-[#A5A3AA]">
             No deleted tasks, milestones, or Inbox items.
           </div>
         ) : (
           <div className="space-y-5">
             {deleted.tasks.length > 0 && (
               <section className="space-y-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-[#9A9AA2]">
+                <h3 className="text-xs font-bold uppercase tracking-wide text-[#42C5EB]">
                   Tasks ({deleted.tasks.length})
                 </h3>
                 <div className="space-y-2">
@@ -85,11 +85,11 @@ export const TrashModal: React.FC<TrashModalProps> = ({
                     return (
                       <div
                         key={task.id}
-                        className="flex items-center justify-between gap-3 rounded-[18px] bg-[#121214] p-3.5"
+                        className="flex items-center justify-between gap-3 rounded-[18px] border border-white/[0.06] bg-[#111114] p-3.5"
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="truncate font-medium text-[#F2F1EE]">{task.title}</p>
-                          <p className="mt-0.5 text-xs text-[#9A9AA2]">
+                          <p className="truncate font-medium text-[#F5F4F1]">{task.title}</p>
+                          <p className="mt-0.5 text-xs text-[#A5A3AA]">
                             {project ? project.name : 'Unknown project'}
                             {msDeleted
                               ? ' · Former milestone removed (will restore as project task)'
@@ -98,7 +98,7 @@ export const TrashModal: React.FC<TrashModalProps> = ({
                                 : ''}
                           </p>
                           {task.deleted_at && (
-                            <p className="mt-0.5 text-[11px] text-[#9A9AA2]/80 tabular-nums">
+                            <p className="mt-0.5 text-[11px] text-[#A5A3AA]/80 tabular-nums">
                               Deleted {formatDateTime(task.deleted_at)}
                             </p>
                           )}
@@ -107,9 +107,9 @@ export const TrashModal: React.FC<TrashModalProps> = ({
                           type="button"
                           disabled={busyId !== null}
                           onClick={() => void runRestore(task.id, () => onRestoreTask(task.id))}
-                          className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-[#2A2A30] px-4 text-xs font-semibold text-[#F2F1EE] hover:bg-[#36363E] disabled:opacity-50"
+                          className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-[#24242B] px-4 text-xs font-semibold text-[#F5F4F1] hover:bg-[#34343C] disabled:opacity-50"
                         >
-                          <RotateCcw className="h-3.5 w-3.5" />
+                          <RotateCcw className="h-3.5 w-3.5 text-[#42C5EB]" />
                           <span>{busyId === task.id ? 'Restoring…' : 'Restore'}</span>
                         </button>
                       </div>
@@ -121,7 +121,7 @@ export const TrashModal: React.FC<TrashModalProps> = ({
 
             {deleted.milestones.length > 0 && (
               <section className="space-y-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-[#9A9AA2]">
+                <h3 className="text-xs font-bold uppercase tracking-wide text-[#C1F000]">
                   Milestones ({deleted.milestones.length})
                 </h3>
                 <div className="space-y-2">
@@ -130,15 +130,15 @@ export const TrashModal: React.FC<TrashModalProps> = ({
                     return (
                       <div
                         key={ms.id}
-                        className="flex items-center justify-between gap-3 rounded-[18px] bg-[#121214] p-3.5"
+                        className="flex items-center justify-between gap-3 rounded-[18px] border border-white/[0.06] bg-[#111114] p-3.5"
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="truncate font-medium text-[#F2F1EE]">{ms.name}</p>
-                          <p className="mt-0.5 text-xs text-[#9A9AA2]">
+                          <p className="truncate font-medium text-[#F5F4F1]">{ms.name}</p>
+                          <p className="mt-0.5 text-xs text-[#A5A3AA]">
                             {project ? project.name : 'Unknown project'}
                           </p>
                           {ms.deleted_at && (
-                            <p className="mt-0.5 text-[11px] text-[#9A9AA2]/80 tabular-nums">
+                            <p className="mt-0.5 text-[11px] text-[#A5A3AA]/80 tabular-nums">
                               Deleted {formatDateTime(ms.deleted_at)}
                             </p>
                           )}
@@ -147,9 +147,9 @@ export const TrashModal: React.FC<TrashModalProps> = ({
                           type="button"
                           disabled={busyId !== null}
                           onClick={() => void runRestore(ms.id, () => onRestoreMilestone(ms.id))}
-                          className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-[#2A2A30] px-4 text-xs font-semibold text-[#F2F1EE] hover:bg-[#36363E] disabled:opacity-50"
+                          className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-[#24242B] px-4 text-xs font-semibold text-[#F5F4F1] hover:bg-[#34343C] disabled:opacity-50"
                         >
-                          <RotateCcw className="h-3.5 w-3.5" />
+                          <RotateCcw className="h-3.5 w-3.5 text-[#C1F000]" />
                           <span>{busyId === ms.id ? 'Restoring…' : 'Restore'}</span>
                         </button>
                       </div>
@@ -161,22 +161,22 @@ export const TrashModal: React.FC<TrashModalProps> = ({
 
             {deleted.inboxItems.length > 0 && (
               <section className="space-y-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-[#9A9AA2]">
+                <h3 className="text-xs font-bold uppercase tracking-wide text-[#A5A3AA]">
                   Inbox items ({deleted.inboxItems.length})
                 </h3>
                 <div className="space-y-2">
                   {deleted.inboxItems.map((item) => (
                     <div
                       key={item.id}
-                      className="flex items-center justify-between gap-3 rounded-[18px] bg-[#121214] p-3.5"
+                      className="flex items-center justify-between gap-3 rounded-[18px] border border-white/[0.06] bg-[#111114] p-3.5"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-medium text-[#F2F1EE]">{item.content}</p>
-                        <p className="mt-0.5 text-xs text-[#9A9AA2]">
+                        <p className="truncate font-medium text-[#F5F4F1]">{item.content}</p>
+                        <p className="mt-0.5 text-xs text-[#A5A3AA]">
                           {item.type} · {item.processing_status}
                         </p>
                         {item.deleted_at && (
-                          <p className="mt-0.5 text-[11px] text-[#9A9AA2]/80 tabular-nums">
+                          <p className="mt-0.5 text-[11px] text-[#A5A3AA]/80 tabular-nums">
                             Deleted {formatDateTime(item.deleted_at)}
                           </p>
                         )}
@@ -185,9 +185,9 @@ export const TrashModal: React.FC<TrashModalProps> = ({
                         type="button"
                         disabled={busyId !== null}
                         onClick={() => void runRestore(item.id, () => onRestoreInboxItem(item.id))}
-                        className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-[#2A2A30] px-4 text-xs font-semibold text-[#F2F1EE] hover:bg-[#36363E] disabled:opacity-50"
+                        className="flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full bg-[#24242B] px-4 text-xs font-semibold text-[#F5F4F1] hover:bg-[#34343C] disabled:opacity-50"
                       >
-                        <RotateCcw className="h-3.5 w-3.5" />
+                        <RotateCcw className="h-3.5 w-3.5 text-[#FF4B1F]" />
                         <span>{busyId === item.id ? 'Restoring…' : 'Restore'}</span>
                       </button>
                     </div>
