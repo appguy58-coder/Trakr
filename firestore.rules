@@ -44,8 +44,8 @@ service cloud.firestore {
       return val == null || (val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$'));
     }
 
-    function isNullableInt(val) {
-      return val == null || val is int;
+    function isNullableNonNegInt(val) {
+      return val == null || (val is int && val >= 0);
     }
 
     function isNullableMap(val, maxKeys) {
@@ -143,14 +143,15 @@ service cloud.firestore {
         && isValidAttentionRole(data.attention_role)
         && isValidAttentionSlot(data.attention_slot)
         && (data.attention_role == 'secondary' || data.attention_slot == null)
+        && (data.status == 'active' || data.attention_role == 'none')
         && isNullableDateOnly(data.start_date)
         && isNullableDateOnly(data.deadline)
         && isNullableId(data.next_action_task_id)
         && isNullableString(data.notes, 10000)
         && data.clientCreatedAt is int && data.clientCreatedAt >= 0
         && data.clientUpdatedAt is int && data.clientUpdatedAt >= 0
-        && isNullableInt(data.completed_at)
-        && isNullableInt(data.archived_at)
+        && isNullableNonNegInt(data.completed_at)
+        && isNullableNonNegInt(data.archived_at)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -172,14 +173,14 @@ service cloud.firestore {
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
         && isNullableString(data.description, 2000)
         && isNullableString(data.completion_criteria, 1000)
-        && isNullableDateOnly(data.get('start_date', null))
+        && (!('start_date' in data) || isNullableDateOnly(data.start_date))
         && isNullableDateOnly(data.target_date)
         && data.sort_order is int && data.sort_order >= -1000 && data.sort_order <= 100000
         && isValidMilestoneStatus(data.status)
         && data.clientCreatedAt is int && data.clientCreatedAt >= 0
         && data.clientUpdatedAt is int && data.clientUpdatedAt >= 0
-        && isNullableInt(data.completed_at)
-        && isNullableInt(data.deleted_at)
+        && isNullableNonNegInt(data.completed_at)
+        && isNullableNonNegInt(data.deleted_at)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -211,8 +212,8 @@ service cloud.firestore {
         && isNullableString(data.notes, 10000)
         && data.clientCreatedAt is int && data.clientCreatedAt >= 0
         && data.clientUpdatedAt is int && data.clientUpdatedAt >= 0
-        && isNullableInt(data.completed_at)
-        && isNullableInt(data.deleted_at)
+        && isNullableNonNegInt(data.completed_at)
+        && isNullableNonNegInt(data.deleted_at)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -233,13 +234,14 @@ service cloud.firestore {
         && isValidInboxType(data.type)
         && data.content is string && data.content.size() >= 1 && data.content.size() <= 4000
         && isNullableId(data.project_id)
-        && isNullableInt(data.remind_at)
+        && isNullableNonNegInt(data.remind_at)
         && isValidInboxStatus(data.processing_status)
         && isValidConvertedEntityType(data.converted_entity_type)
         && isNullableId(data.converted_entity_id)
+        && (data.processing_status != 'converted' || (data.converted_entity_type != null && data.converted_entity_id != null))
         && data.clientCreatedAt is int && data.clientCreatedAt >= 0
         && data.clientUpdatedAt is int && data.clientUpdatedAt >= 0
-        && isNullableInt(data.deleted_at)
+        && isNullableNonNegInt(data.deleted_at)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }

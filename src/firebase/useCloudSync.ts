@@ -7,6 +7,7 @@ import {
   hasMeaningfulData,
   mergeSnapshotsLWW,
 } from '../domain/sync';
+import { computeNextSyncCheckpoint } from '../domain/syncPagination';
 import { createEmptySnapshot } from '../data/migrations';
 import { formatFriendlySyncError, isQuotaExceededError } from './config';
 import {
@@ -108,11 +109,17 @@ export function useCloudSync({
               if (linkedUidRef.current !== uid) return;
               const local = getLatestSnapshot();
               const merged = mergeSnapshotsLWW(local, delta.snapshot);
+              let commitOk = true;
               if (merged.changedFromLocal) {
-                const ok = await applyRemoteSnapshot(merged.snapshot);
-                if (ok && merged.conflictsResolved > 0) {
+                commitOk = await applyRemoteSnapshot(merged.snapshot);
+                if (commitOk && merged.conflictsResolved > 0) {
                   showToast('Synced · resolved attention slot conflict');
                 }
+              }
+              if (!commitOk) {
+                setSyncError('Failed to save incoming cloud changes locally. Will retry.');
+                setSyncStatus('error');
+                return;
               }
               const nextKnown = {
                 projects: Array.from(new Set([...meta.knownIds.projects, ...delta.knownIds.projects])),
@@ -132,15 +139,30 @@ export function useCloudSync({
                 metaExists: true,
                 profileExists: meta.knownIds.profileExists,
               };
+              const safeCheckpoint = computeNextSyncCheckpoint({
+                previousCheckpoint: meta.lastPullAt,
+                candidateCheckpoint: Math.max(remoteMeta.clientUpdatedAt, delta.maxUpdatedAt),
+                pullComplete: delta.complete,
+                localCommitOk: commitOk,
+              });
               const updatedMeta: LocalCloudSyncMeta = {
                 ...meta,
-                lastPullAt: Math.max(meta.lastPullAt, remoteMeta.clientUpdatedAt, delta.maxUpdatedAt),
-                lastSyncedAt: Date.now(),
+                lastPullAt: safeCheckpoint,
+                lastSyncedAt: delta.complete ? Date.now() : meta.lastSyncedAt,
+                incompleteSync: !delta.complete,
+                truncatedCollections: delta.truncatedCollections,
                 knownIds: nextKnown,
               };
               metaRef.current = updatedMeta;
               lastSyncedSnapshotRef.current = merged.snapshot;
               await saveLocalCloudSyncMeta(updatedMeta);
+              if (!delta.complete) {
+                setSyncError(
+                  `Sync incomplete — more records remain in ${delta.truncatedCollections.join(', ')}. Tap Retry to continue.`
+                );
+                setSyncStatus('error');
+                return;
+              }
               setLastSyncedAt(updatedMeta.lastSyncedAt);
               setSyncError(null);
               setSyncStatus('synced');
@@ -194,7 +216,7 @@ export function useCloudSync({
         }
         const updatedMeta: LocalCloudSyncMeta = {
           ...meta,
-          lastPullAt: Math.max(meta.lastPullAt, nowMs),
+          // Never advance lastPullAt on a push — only a complete remote pull + commit may advance it.
           lastSyncedAt: nowMs,
           pendingDirty: false,
           knownIds: nextKnown,
@@ -239,8 +261,9 @@ export function useCloudSync({
           : await pullFullCloudSnapshot(user.uid);
       const local = getLatestSnapshot();
       const merged = mergeSnapshotsLWW(local, pull.snapshot);
+      let commitOk = true;
       if (merged.changedFromLocal) {
-        await applyRemoteSnapshot(merged.snapshot);
+        commitOk = await applyRemoteSnapshot(merged.snapshot);
       }
 
       const nextKnown = {
@@ -262,6 +285,28 @@ export function useCloudSync({
         profileExists: meta.knownIds.profileExists,
       };
 
+      if (!commitOk) {
+        setSyncError('Could not save synced cloud changes locally. Please retry.');
+        setSyncStatus('error');
+        return;
+      }
+
+      if (!pull.complete) {
+        const partialMeta: LocalCloudSyncMeta = {
+          ...meta,
+          incompleteSync: true,
+          truncatedCollections: pull.truncatedCollections,
+          knownIds: nextKnown,
+        };
+        metaRef.current = partialMeta;
+        await saveLocalCloudSyncMeta(partialMeta);
+        setSyncError(
+          `Sync incomplete — more records remain in ${pull.truncatedCollections.join(', ')}. Tap Retry to continue.`
+        );
+        setSyncStatus('error');
+        return;
+      }
+
       const nowMs = Date.now();
       const diffToPush = diffSnapshots(pull.snapshot, merged.snapshot);
       let finalKnown = nextKnown;
@@ -275,11 +320,19 @@ export function useCloudSync({
         }
       }
 
+      const safeCheckpoint = computeNextSyncCheckpoint({
+        previousCheckpoint: meta.lastPullAt,
+        candidateCheckpoint: Math.max(pull.maxUpdatedAt, nowMs),
+        pullComplete: pull.complete,
+        localCommitOk: commitOk,
+      });
       const updatedMeta: LocalCloudSyncMeta = {
         ...meta,
-        lastPullAt: Math.max(meta.lastPullAt, pull.maxUpdatedAt, nowMs),
+        lastPullAt: safeCheckpoint,
         lastSyncedAt: nowMs,
         pendingDirty: false,
+        incompleteSync: false,
+        truncatedCollections: [],
         knownIds: finalKnown,
       };
       metaRef.current = updatedMeta;
@@ -352,8 +405,9 @@ export function useCloudSync({
 
           const local = getLatestSnapshot();
           const merged = mergeSnapshotsLWW(local, pull.snapshot);
+          let commitOk = true;
           if (merged.changedFromLocal) {
-            await applyRemoteSnapshot(merged.snapshot);
+            commitOk = await applyRemoteSnapshot(merged.snapshot);
           }
 
           const nextKnown = {
@@ -375,6 +429,29 @@ export function useCloudSync({
             profileExists: true,
           };
 
+          if (!commitOk) {
+            setSyncError('Failed to save incoming cloud changes locally.');
+            setSyncStatus('error');
+            return;
+          }
+
+          if (!pull.complete) {
+            const partialMeta: LocalCloudSyncMeta = {
+              ...meta,
+              incompleteSync: true,
+              truncatedCollections: pull.truncatedCollections,
+              knownIds: nextKnown,
+            };
+            metaRef.current = partialMeta;
+            await saveLocalCloudSyncMeta(partialMeta);
+            setSyncError(
+              `Sync incomplete — more records remain in ${pull.truncatedCollections.join(', ')}. Tap Retry to continue.`
+            );
+            setSyncStatus('error');
+            startMetaListener(user.uid);
+            return;
+          }
+
           const nowMs = Date.now();
           let finalKnown = nextKnown;
           if (meta.pendingDirty || merged.conflictsResolved > 0) {
@@ -384,11 +461,19 @@ export function useCloudSync({
             }
           }
 
+          const safeCheckpoint = computeNextSyncCheckpoint({
+            previousCheckpoint: meta.lastPullAt,
+            candidateCheckpoint: Math.max(pull.maxUpdatedAt, nowMs),
+            pullComplete: pull.complete,
+            localCommitOk: commitOk,
+          });
           const updatedMeta: LocalCloudSyncMeta = {
             ...meta,
-            lastPullAt: Math.max(meta.lastPullAt, pull.maxUpdatedAt, nowMs),
+            lastPullAt: safeCheckpoint,
             lastSyncedAt: nowMs,
             pendingDirty: false,
+            incompleteSync: false,
+            truncatedCollections: [],
             knownIds: finalKnown,
           };
           metaRef.current = updatedMeta;
@@ -409,8 +494,20 @@ export function useCloudSync({
         const cloudHasData = hasMeaningfulData(cloudPull.snapshot);
 
         if (!localHasData && cloudHasData) {
+          if (!cloudPull.complete) {
+            setSyncError(
+              `Initial sync incomplete — more records remain in ${cloudPull.truncatedCollections.join(', ')}. Tap Retry to continue.`
+            );
+            setSyncStatus('error');
+            return;
+          }
           await ensureUserProfile(user, false);
-          await applyRemoteSnapshot(cloudPull.snapshot);
+          const commitOk = await applyRemoteSnapshot(cloudPull.snapshot);
+          if (!commitOk) {
+            setSyncError('Failed to save cloud projects locally.');
+            setSyncStatus('error');
+            return;
+          }
           const nowMs = Date.now();
           const updatedMeta: LocalCloudSyncMeta = {
             deviceId: meta.deviceId,
@@ -418,6 +515,8 @@ export function useCloudSync({
             lastPullAt: Math.max(cloudPull.maxUpdatedAt, nowMs),
             lastSyncedAt: nowMs,
             pendingDirty: false,
+            incompleteSync: false,
+            truncatedCollections: [],
             knownIds: { ...cloudPull.knownIds, profileExists: true },
           };
           metaRef.current = updatedMeta;

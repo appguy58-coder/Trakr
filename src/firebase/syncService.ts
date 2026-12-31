@@ -2,6 +2,7 @@ import type { User } from 'firebase/auth';
 import {
   collection,
   doc,
+  documentId,
   getDoc,
   getDocs,
   limit,
@@ -10,10 +11,13 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  startAfter,
   updateDoc,
   where,
   writeBatch,
   type DocumentData,
+  type QueryConstraint,
+  type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import {
   type ActivityRecord,
@@ -26,6 +30,7 @@ import {
   type TrakrSnapshot,
 } from '../domain/types';
 import { diffSnapshots, type SnapshotDiff } from '../domain/sync';
+import { paginateCollection } from '../domain/syncPagination';
 import { createEmptySnapshot } from '../data/migrations';
 import { db, handleFirestoreError, OperationType } from './config';
 import {
@@ -43,8 +48,47 @@ import {
 import type { CloudKnownIds } from './syncMeta';
 
 const MAX_BATCH_OPS = 350;
-const COLLECTION_LIMIT = 500;
-const ACTIVITY_LIMIT = 250;
+const FULL_PAGE_SIZE = 250;
+const DELTA_PAGE_SIZE = 200;
+const ACTIVITY_PAGE_SIZE = 250;
+/**
+ * Defensive safety ceiling per collection per pull (40 x 250 = 10,000 docs; 40 x 100 = 4,000 prefs).
+ * When reached with more docs still remaining, pagination returns `complete: false` so sync
+ * NEVER silently truncates data or advances the checkpoint.
+ */
+const MAX_PAGES_PER_COLLECTION = 40;
+
+interface PaginatedDocsResult {
+  docs: QueryDocumentSnapshot<DocumentData>[];
+  complete: boolean;
+}
+
+async function fetchAllPaginatedDocs(
+  uid: string,
+  collectionName: string,
+  baseConstraints: QueryConstraint[],
+  pageSize: number,
+  maxPages: number = MAX_PAGES_PER_COLLECTION
+): Promise<PaginatedDocsResult> {
+  const colRef = collection(db, 'users', uid, collectionName);
+  const res = await paginateCollection<QueryDocumentSnapshot<DocumentData>>({
+    pageSize,
+    maxPages,
+    getKey: (d) => d.id,
+    maxRetries: 1,
+    fetchPage: async (cursor, take) => {
+      const constraints: QueryConstraint[] = cursor
+        ? [...baseConstraints, startAfter(cursor), limit(take)]
+        : [...baseConstraints, limit(take)];
+      const snap = await getDocs(query(colRef, ...constraints));
+      return snap.docs;
+    },
+  });
+  return {
+    docs: res.items,
+    complete: res.complete,
+  };
+}
 
 export interface RemoteSyncMeta {
   schemaVersion: number;
@@ -57,6 +101,8 @@ export interface PullResult {
   knownIds: CloudKnownIds;
   remoteMeta: RemoteSyncMeta | null;
   maxUpdatedAt: number;
+  complete: boolean;
+  truncatedCollections: string[];
 }
 
 function userPath(uid: string, sub: string): string {
@@ -369,54 +415,61 @@ export async function pullFullCloudSnapshot(uid: string): Promise<PullResult> {
   };
 
   try {
-    const [projSnap, mileSnap, taskSnap, inboxSnap, actSnap, prefSnap, metaSnap] =
+    const [projRes, mileRes, taskRes, inboxRes, actRes, prefRes, metaSnap] =
       await Promise.all([
-        getDocs(query(collection(db, 'users', uid, 'projects'), limit(COLLECTION_LIMIT))),
-        getDocs(query(collection(db, 'users', uid, 'milestones'), limit(COLLECTION_LIMIT))),
-        getDocs(query(collection(db, 'users', uid, 'tasks'), limit(COLLECTION_LIMIT))),
-        getDocs(query(collection(db, 'users', uid, 'inboxItems'), limit(COLLECTION_LIMIT))),
-        getDocs(
-          query(
-            collection(db, 'users', uid, 'activityRecords'),
-            orderBy('clientCreatedAt', 'desc'),
-            limit(ACTIVITY_LIMIT)
-          )
+        fetchAllPaginatedDocs(uid, 'projects', [orderBy(documentId())], FULL_PAGE_SIZE),
+        fetchAllPaginatedDocs(uid, 'milestones', [orderBy(documentId())], FULL_PAGE_SIZE),
+        fetchAllPaginatedDocs(uid, 'tasks', [orderBy(documentId())], FULL_PAGE_SIZE),
+        fetchAllPaginatedDocs(uid, 'inboxItems', [orderBy(documentId())], FULL_PAGE_SIZE),
+        fetchAllPaginatedDocs(
+          uid,
+          'activityRecords',
+          [orderBy(documentId())],
+          ACTIVITY_PAGE_SIZE
         ),
-        getDocs(query(collection(db, 'users', uid, 'preferences'), limit(100))),
+        fetchAllPaginatedDocs(uid, 'preferences', [orderBy(documentId())], 100),
         getDoc(doc(db, 'users', uid, 'sync', 'meta')),
       ]);
 
-    for (const d of projSnap.docs) {
+    const truncatedCollections: string[] = [];
+    if (!projRes.complete) truncatedCollections.push('projects');
+    if (!mileRes.complete) truncatedCollections.push('milestones');
+    if (!taskRes.complete) truncatedCollections.push('tasks');
+    if (!inboxRes.complete) truncatedCollections.push('inboxItems');
+    if (!actRes.complete) truncatedCollections.push('activityRecords');
+    if (!prefRes.complete) truncatedCollections.push('preferences');
+
+    for (const d of projRes.docs) {
       const item = fromProjectDoc(d.data());
       snapshot.projects.push(item);
       knownIds.projects.push(item.id);
       track(item.updated_at);
     }
-    for (const d of mileSnap.docs) {
+    for (const d of mileRes.docs) {
       const item = fromMilestoneDoc(d.data());
       snapshot.milestones.push(item);
       knownIds.milestones.push(item.id);
       track(item.updated_at);
     }
-    for (const d of taskSnap.docs) {
+    for (const d of taskRes.docs) {
       const item = fromTaskDoc(d.data());
       snapshot.tasks.push(item);
       knownIds.tasks.push(item.id);
       track(item.updated_at);
     }
-    for (const d of inboxSnap.docs) {
+    for (const d of inboxRes.docs) {
       const item = fromInboxDoc(d.data());
       snapshot.inbox_items.push(item);
       knownIds.inbox_items.push(item.id);
       track(item.updated_at);
     }
-    for (const d of actSnap.docs) {
+    for (const d of actRes.docs) {
       const item = fromActivityDoc(d.data());
       snapshot.activity_records.push(item);
       knownIds.activity_records.push(item.id);
       track(item.created_at);
     }
-    for (const d of prefSnap.docs) {
+    for (const d of prefRes.docs) {
       const item = fromPreferenceDoc(d.data());
       snapshot.preferences.push(item);
       knownIds.preferences.push(item.key);
@@ -435,7 +488,14 @@ export async function pullFullCloudSnapshot(uid: string): Promise<PullResult> {
       track(remoteMeta.clientUpdatedAt);
     }
 
-    return { snapshot, knownIds, remoteMeta, maxUpdatedAt };
+    return {
+      snapshot,
+      knownIds,
+      remoteMeta,
+      maxUpdatedAt,
+      complete: truncatedCollections.length === 0,
+      truncatedCollections,
+    };
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, userPath(uid, '*'));
   }
@@ -464,89 +524,73 @@ export async function pullDeltaCloudSnapshot(
   };
 
   try {
-    const [projSnap, mileSnap, taskSnap, inboxSnap, actSnap, prefSnap] = await Promise.all([
-      getDocs(
-        query(
-          collection(db, 'users', uid, 'projects'),
-          where('clientUpdatedAt', '>', sinceMs),
-          limit(200)
-        )
-      ),
-      getDocs(
-        query(
-          collection(db, 'users', uid, 'milestones'),
-          where('clientUpdatedAt', '>', sinceMs),
-          limit(200)
-        )
-      ),
-      getDocs(
-        query(
-          collection(db, 'users', uid, 'tasks'),
-          where('clientUpdatedAt', '>', sinceMs),
-          limit(200)
-        )
-      ),
-      getDocs(
-        query(
-          collection(db, 'users', uid, 'inboxItems'),
-          where('clientUpdatedAt', '>', sinceMs),
-          limit(200)
-        )
-      ),
-      getDocs(
-        query(
-          collection(db, 'users', uid, 'activityRecords'),
-          where('clientUpdatedAt', '>', sinceMs),
-          limit(200)
-        )
-      ),
-      getDocs(
-        query(
-          collection(db, 'users', uid, 'preferences'),
-          where('clientUpdatedAt', '>', sinceMs),
-          limit(100)
-        )
-      ),
+    // Use inclusive >= with ascending order + startAfter cursor so same-timestamp edits are never dropped.
+    const deltaConstraints: QueryConstraint[] = [
+      where('clientUpdatedAt', '>=', sinceMs),
+      orderBy('clientUpdatedAt', 'asc'),
+    ];
+    const [projRes, mileRes, taskRes, inboxRes, actRes, prefRes] = await Promise.all([
+      fetchAllPaginatedDocs(uid, 'projects', deltaConstraints, DELTA_PAGE_SIZE),
+      fetchAllPaginatedDocs(uid, 'milestones', deltaConstraints, DELTA_PAGE_SIZE),
+      fetchAllPaginatedDocs(uid, 'tasks', deltaConstraints, DELTA_PAGE_SIZE),
+      fetchAllPaginatedDocs(uid, 'inboxItems', deltaConstraints, DELTA_PAGE_SIZE),
+      fetchAllPaginatedDocs(uid, 'activityRecords', deltaConstraints, DELTA_PAGE_SIZE),
+      fetchAllPaginatedDocs(uid, 'preferences', deltaConstraints, 100),
     ]);
 
-    for (const d of projSnap.docs) {
+    const truncatedCollections: string[] = [];
+    if (!projRes.complete) truncatedCollections.push('projects');
+    if (!mileRes.complete) truncatedCollections.push('milestones');
+    if (!taskRes.complete) truncatedCollections.push('tasks');
+    if (!inboxRes.complete) truncatedCollections.push('inboxItems');
+    if (!actRes.complete) truncatedCollections.push('activityRecords');
+    if (!prefRes.complete) truncatedCollections.push('preferences');
+
+    for (const d of projRes.docs) {
       const item = fromProjectDoc(d.data());
       snapshot.projects.push(item);
       knownIds.projects.push(item.id);
       track(item.updated_at);
     }
-    for (const d of mileSnap.docs) {
+    for (const d of mileRes.docs) {
       const item = fromMilestoneDoc(d.data());
       snapshot.milestones.push(item);
       knownIds.milestones.push(item.id);
       track(item.updated_at);
     }
-    for (const d of taskSnap.docs) {
+    for (const d of taskRes.docs) {
       const item = fromTaskDoc(d.data());
       snapshot.tasks.push(item);
       knownIds.tasks.push(item.id);
       track(item.updated_at);
     }
-    for (const d of inboxSnap.docs) {
+    for (const d of inboxRes.docs) {
       const item = fromInboxDoc(d.data());
       snapshot.inbox_items.push(item);
       knownIds.inbox_items.push(item.id);
       track(item.updated_at);
     }
-    for (const d of actSnap.docs) {
+    for (const d of actRes.docs) {
       const item = fromActivityDoc(d.data());
       snapshot.activity_records.push(item);
       knownIds.activity_records.push(item.id);
       track(item.created_at);
     }
-    for (const d of prefSnap.docs) {
+    for (const d of prefRes.docs) {
       const item = fromPreferenceDoc(d.data());
       snapshot.preferences.push(item);
       knownIds.preferences.push(item.key);
       track(item.updated_at);
     }
 
-    return { snapshot, knownIds, remoteMeta: null, maxUpdatedAt };
+    return {
+      snapshot,
+      knownIds,
+      remoteMeta: null,
+      maxUpdatedAt,
+      complete: truncatedCollections.length === 0,
+      truncatedCollections,
+    };
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, userPath(uid, 'delta'));
   }

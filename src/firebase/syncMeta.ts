@@ -22,6 +22,8 @@ export interface LocalCloudSyncMeta {
   lastPullAt: number;
   lastSyncedAt: number | null;
   pendingDirty: boolean;
+  incompleteSync?: boolean;
+  truncatedCollections?: string[];
   knownIds: CloudKnownIds;
 }
 
@@ -45,6 +47,8 @@ export function createDefaultSyncMeta(): LocalCloudSyncMeta {
     lastPullAt: 0,
     lastSyncedAt: null,
     pendingDirty: false,
+    incompleteSync: false,
+    truncatedCollections: [],
     knownIds: createEmptyKnownIds(),
   };
 }
@@ -84,6 +88,10 @@ export async function loadLocalCloudSyncMeta(): Promise<LocalCloudSyncMeta> {
         lastPullAt: typeof obj.lastPullAt === 'number' ? obj.lastPullAt : 0,
         lastSyncedAt: typeof obj.lastSyncedAt === 'number' ? obj.lastSyncedAt : null,
         pendingDirty: Boolean(obj.pendingDirty),
+        incompleteSync: Boolean(obj.incompleteSync),
+        truncatedCollections: Array.isArray(obj.truncatedCollections)
+          ? obj.truncatedCollections.filter((c): c is string => typeof c === 'string')
+          : [],
         knownIds: {
           projects: Array.isArray(obj.knownIds?.projects) ? obj.knownIds.projects : [],
           milestones: Array.isArray(obj.knownIds?.milestones) ? obj.knownIds.milestones : [],

@@ -142,10 +142,13 @@ export interface TrakrSnapshot {
   preferences: PreferenceRecord[];
 }
 
+export const CANONICAL_CHECKSUM_ALGORITHM = 'canonical-trakr-v1' as const;
+
 export interface BackupPayload {
   format_version: number;
   schema_version: number;
   exported_at: number;
+  checksum_algorithm?: typeof CANONICAL_CHECKSUM_ALGORITHM;
   checksum: string;
   tables: TrakrSnapshot;
 }

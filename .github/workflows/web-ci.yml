@@ -1,0 +1,37 @@
+name: Trakr Web CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Typecheck
+        run: npm run lint
+
+      - name: Unit & interoperability tests
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
+      - name: Lint Firestore security rules
+        run: npx eslint firestore.rules

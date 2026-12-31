@@ -56,6 +56,25 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
+      // Prevent cached/stale dev HTML calling /@vite-plugin-pwa/pwa-entry-point-loaded from
+      // crashing on import.meta.hot.send(...) when HMR is disabled.
+      {
+        name: 'noop-pwa-dev-entry-without-hmr',
+        apply: 'serve',
+        configureServer(server) {
+          if (server.config.server.hmr === false) {
+            server.middlewares.use((req, res, next) => {
+              if (req.url && req.url.split('?')[0] === '/@vite-plugin-pwa/pwa-entry-point-loaded') {
+                res.setHeader('Content-Type', 'application/javascript');
+                res.setHeader('Cache-Control', 'no-store');
+                res.end('export default function registerDevSW() {}\n');
+                return;
+              }
+              next();
+            });
+          }
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

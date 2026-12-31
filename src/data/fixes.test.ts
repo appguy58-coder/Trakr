@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   AttentionRole,
+  CANONICAL_CHECKSUM_ALGORITHM,
   CURRENT_SCHEMA_VERSION,
   InboxItemType,
   InboxProcessingStatus,
@@ -16,7 +17,12 @@ import {
   getSecondaryProjects,
   isValidDateOnly,
 } from '../domain/rules';
-import { computeChecksum, createBackupPayload, validateBackupJson } from '../domain/backup';
+import {
+  canonicalJsonStringify,
+  computeChecksum,
+  createBackupPayload,
+  validateBackupJson,
+} from '../domain/backup';
 import { createEmptySnapshot, unwrapAndMigrateStoredData } from './migrations';
 import { CommitQueue } from './commitQueue';
 import { loadSnapshotWithMeta, saveSnapshotAtomic } from './storage';
@@ -438,3 +444,69 @@ test('applySetMainProject keeps target slot null when promoting a Secondary proj
   assert.equal(promoted.projects.find((p) => p.id === main.project.id)?.attention_role, AttentionRole.Secondary);
   assert.equal(promoted.projects.find((p) => p.id === main.project.id)?.attention_slot, 1);
 });
+
+test('golden cross-platform backup vector matches canonical-trakr-v1 spec and rejects tampered or unknown algorithms', () => {
+  const goldenSnapshot = {
+    projects: [
+      {
+        id: 'p-gold',
+        name: 'Golden',
+        description: null,
+        desired_outcome: 'Sync cleanly',
+        priority: Priority.High,
+        status: ProjectStatus.Active,
+        attention_role: AttentionRole.Main,
+        attention_slot: null,
+        start_date: '2026-06-01',
+        deadline: null,
+        next_action_task_id: null,
+        notes: null,
+        created_at: 1000,
+        updated_at: 2000,
+        completed_at: null,
+        archived_at: null,
+      },
+    ],
+    milestones: [],
+    tasks: [],
+    inbox_items: [],
+    activity_records: [],
+    preferences: [
+      {
+        key: 'weekly_task_target',
+        value: '8',
+        updated_at: 2000,
+      },
+    ],
+  };
+
+  const expectedCanonical =
+    '{"activity_records":[],"inbox_items":[],"milestones":[],"preferences":[{"key":"weekly_task_target","updated_at":2000,"value":"8"}],"projects":[{"archived_at":null,"attention_role":"main","attention_slot":null,"completed_at":null,"created_at":1000,"deadline":null,"description":null,"desired_outcome":"Sync cleanly","id":"p-gold","name":"Golden","next_action_task_id":null,"notes":null,"priority":"high","start_date":"2026-06-01","status":"active","updated_at":2000}],"tasks":[]}';
+
+  const canonical = canonicalJsonStringify(goldenSnapshot);
+  assert.equal(canonical, expectedCanonical);
+  assert.equal(computeChecksum(canonical), 'dbba0a77933d728a');
+
+  const payload = createBackupPayload(goldenSnapshot, 3000);
+  assert.equal(payload.checksum_algorithm, CANONICAL_CHECKSUM_ALGORITHM);
+  assert.equal(payload.checksum, 'dbba0a77933d728a');
+  assert.equal(validateBackupJson(JSON.stringify(payload)).ok, true);
+
+  // Tampered tables must fail checksum validation
+  const tampered = {
+    ...payload,
+    tables: {
+      ...payload.tables,
+      projects: [{ ...payload.tables.projects[0], name: 'Tampered' }],
+    },
+  };
+  assert.equal(validateBackupJson(JSON.stringify(tampered)).ok, false);
+
+  // Unknown checksum algorithm must be rejected loudly
+  const unknownAlgo = {
+    ...payload,
+    checksum_algorithm: 'future-hash-v9',
+  };
+  assert.equal(validateBackupJson(JSON.stringify(unknownAlgo)).ok, false);
+});
+
